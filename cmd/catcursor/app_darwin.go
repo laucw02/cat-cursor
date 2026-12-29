@@ -38,6 +38,9 @@ type macOverlay struct {
 	scale                            float64
 	screens                          []screen
 	updated                          time.Time
+	scrolled                         float64 // since the last sample
+	monitor                          objc.ID
+	onScroll                         objc.Block
 	prefs                            *app
 }
 
@@ -77,6 +80,18 @@ func nativeImage(img *image.RGBA, points float64) objc.ID {
 	im := send(alloc("NSImage"), "initWithSize:", size)
 	send(im, "addRepresentation:", rep)
 	return im
+}
+
+// watchScroll listens for copies of the scroll events other apps receive. A
+// global monitor cannot change or hold them, and unlike keys they need no
+// Accessibility or Input Monitoring permission.
+func (w *macOverlay) watchScroll() {
+	const scrollWheel = 1 << 22 // NSEventMaskScrollWheel
+	w.onScroll = objc.NewBlock(func(_ objc.Block, ev objc.ID) {
+		w.scrolled += scrollDistance(objc.Send[float64](ev, sel("scrollingDeltaY")),
+			objc.Send[bool](ev, sel("hasPreciseScrollingDeltas")))
+	})
+	w.monitor = send(class("NSEvent"), "addGlobalMonitorForEventsMatchingMask:handler:", uint64(scrollWheel), w.onScroll)
 }
 
 func (w *macOverlay) updateMenu() {
@@ -198,6 +213,7 @@ func (a *app) run() error {
 		return err
 	}
 	a.refresh = w.updateMenu
+	w.watchScroll()
 
 	// Drive AppKit on its main thread. Each frame gets a short-lived pool.
 	mode := str("kCFRunLoopDefaultMode")
@@ -229,6 +245,9 @@ func (a *app) run() error {
 }
 
 func (w *macOverlay) sample() (cat.Sample, bool, error) {
+	// Taken every time, so that nothing builds up while the cat is hidden.
+	scrolled := w.scrolled
+	w.scrolled = 0
 	if time.Since(w.updated) > time.Second {
 		screens := send(class("NSScreen"), "screens")
 		w.screens = w.screens[:0]
@@ -254,6 +273,7 @@ func (w *macOverlay) sample() (cat.Sample, bool, error) {
 			Pointer: image.Pt(px(p.X), px(-p.Y)), Scale: s.scale,
 			Screen:  image.Rect(px(r.X), px(-r.Y-r.H), px(r.X+r.W), px(-r.Y)),
 			Buttons: uint8(send(evt, "pressedMouseButtons")) & 7,
+			Scroll:  scrolled,
 		}
 		inside, err := w.editor.update(w, m, p)
 		return m, !inside, err
@@ -283,6 +303,10 @@ func (w *macOverlay) hide() { send(w.panel, "orderOut:", objc.ID(0)); w.shown = 
 func (w *macOverlay) close() {
 	w.editor.close()
 	w.hide()
+	if w.monitor != 0 {
+		send(class("NSEvent"), "removeMonitor:", w.monitor)
+		w.onScroll.Release()
+	}
 	if w.status != 0 {
 		send(send(class("NSStatusBar"), "systemStatusBar"), "removeStatusItem:", w.status)
 		send(w.status, "release")

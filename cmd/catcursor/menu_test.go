@@ -99,3 +99,15 @@ func TestVisibility(t *testing.T) {
 		t.Fatalf("unexpected visibility: %+v", o)
 	}
 }
+
+func TestScrollDistance(t *testing.T) {
+	for _, c := range []struct {
+		delta   float64
+		precise bool
+		want    float64
+	}{{-3, true, 3}, {.5, true, -.5}, {-.1, false, 10}, {2, false, -20}, {0, false, 0}} {
+		if got := scrollDistance(c.delta, c.precise); got != c.want {
+			t.Errorf("%v %v gave %v, want %v", c.delta, c.precise, got, c.want)
+		}
+	}
+}

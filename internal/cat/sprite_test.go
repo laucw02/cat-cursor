@@ -116,7 +116,7 @@ func TestSprite(t *testing.T) {
 			continue
 		}
 		still := sc.Pose
-		still.Action, still.Step = Idle, 0
+		still.Action, still.Move = Idle, Motion{}
 		if string(r.Render(sc.Pose, sc.Height).Image.Pix) != string(plain.Render(still, sc.Height).Image.Pix) {
 			moved++
 		}

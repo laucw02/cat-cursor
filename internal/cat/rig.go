@@ -27,6 +27,9 @@ const (
 	Chase
 	Jump
 	Dance
+	// The last two move the whole companion through Pose.Move.
+	Roll
+	Disco
 )
 
 type Coat uint8
@@ -73,7 +76,7 @@ type Pose struct {
 	Action         Action
 	Phase, Heading float64
 	Coat           Coat
-	Step           float64 // how far into its dance a sprite is
+	Move           Motion
 }
 
 const (

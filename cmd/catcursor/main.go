@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"image"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -175,6 +176,16 @@ func main() {
 }
 
 var end = errors.New("finished")
+
+// scrollDistance turns a scroll delta from the system into how far the page
+// moved down, in points. A trackpad reports points, momentum included. A mouse
+// wheel reports lines, sometimes a small part of one for a single notch.
+func scrollDistance(delta float64, precise bool) float64 {
+	if !precise && delta != 0 {
+		delta = math.Copysign(10*math.Max(math.Abs(delta), 1), delta)
+	}
+	return -delta
+}
 
 // tick must run on the thread that owns the native overlay. Hidden cursors,
 // locked sessions and pauses must never leave a stray cat on screen.

@@ -28,9 +28,25 @@ type Renderer struct {
 	valid                       bool
 	animals                     zoo.Renderer
 	sprites                     spriteCache
+	mover                       mover
 }
 
 func (r *Renderer) Render(p Pose, height int) Frame {
+	m := p.Move
+	p.Move = Motion{}
+	// The drawings have no pose of their own for these: they stand and move.
+	if (p.Action == Roll || p.Action == Disco) && spriteFor(p.Coat) == nil {
+		p.Action, p.Phase = Idle, 0
+	}
+	f := r.still(p, height)
+	if m == (Motion{}) {
+		return f
+	}
+	return r.mover.apply(f, m, min(max(height, 16), 384))
+}
+
+// still draws a pose without its Motion.
+func (r *Renderer) still(p Pose, height int) Frame {
 	if s := spriteFor(p.Coat); s != nil {
 		return r.sprites.render(s, p, height)
 	}

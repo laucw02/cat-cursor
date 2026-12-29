@@ -9,9 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"catcursor/internal/zoo"
 	"golang.org/x/image/draw"
-	"golang.org/x/image/math/f64"
 )
 
 // The happy cat can be played from a folder of transparent PNG frames that the
@@ -128,7 +126,6 @@ type spriteCache struct {
 	frames []spriteImage
 	out    Frame
 	last   int
-	step   float64
 }
 
 func (c *spriteCache) render(s *Sprite, p Pose, height int) Frame {
@@ -144,11 +141,7 @@ func (c *spriteCache) render(s *Sprite, p Pose, height int) Frame {
 			out: Frame{Image: image.NewRGBA(image.Rect(0, 0, side, side)), Origin: origin, Ink: ink}}
 	}
 	i := min(max(int(p.Phase*float64(len(s.frames))), 0), len(s.frames)-1)
-	step := 0.
-	if p.Action == Dance {
-		step = p.Step
-	}
-	if i == c.last && step == c.step {
+	if i == c.last {
 		return c.out
 	}
 	if c.frames[i].img == nil {
@@ -160,12 +153,8 @@ func (c *spriteCache) render(s *Sprite, p Pose, height int) Frame {
 	}
 	f := c.frames[i]
 	clear(c.out.Image.Pix)
-	if step == 0 {
-		draw.Draw(c.out.Image, f.img.Rect.Add(c.out.Origin).Add(f.at), f.img, image.Point{}, draw.Src)
-	} else {
-		dance(c.out, f, step, float64(height)/UnitHeight)
-	}
-	c.last, c.step = i, step
+	draw.Draw(c.out.Image, f.img.Rect.Add(c.out.Origin).Add(f.at), f.img, image.Point{}, draw.Src)
+	c.last = i
 	return c.out
 }
 
@@ -222,49 +211,4 @@ func (s *Sprite) icon(size int) *image.RGBA {
 		}
 	}
 	return out
-}
-
-// dance sways and hops the cat on its feet, spins it around once half way
-// through and sends up the notes of the drawn cats.
-func dance(out Frame, f spriteImage, step, unit float64) {
-	ease := smooth(step*6) * (1 - smooth(step*6-5))
-	beat := math.Sin(step * tau * 4)
-	sn, cs := math.Sincos(.24 * beat * ease)
-	// A full turn is the width passing through its mirror image and back.
-	wide := math.Cos(tau * smooth((step-.40)/.22))
-	wide = math.Copysign(math.Max(math.Abs(wide), .08), wide)
-	size := float64(f.img.Rect.Dy())
-	lift := .10 * size * math.Abs(beat) * ease
-	x, y := float64(f.at.X), float64(f.at.Y)
-	draw.BiLinear.Transform(out.Image, f64.Aff3{
-		cs * wide, -sn, float64(out.Origin.X) + cs*wide*x - sn*y,
-		sn * wide, cs, float64(out.Origin.Y) - lift + sn*wide*x + cs*y,
-	}, f.img, f.img.Rect, draw.Over, nil)
-	top := float64(out.Origin.Y) + y - lift
-	// A pale edge first, so the notes show on a dark desktop.
-	for _, pass := range []struct {
-		grow  float64
-		shade byte
-	}{{1.1, 250}, {0, 70}} {
-		zoo.Notes(step, func(dx, dy, r float64) {
-			dot(out.Image, float64(out.Origin.X)+dx*unit, top+dy*unit, r*unit+pass.grow*unit, pass.shade)
-		})
-	}
-}
-
-// dot draws a grey disc with a soft edge.
-func dot(img *image.RGBA, x, y, r float64, shade byte) {
-	area := image.Rect(int(x-r)-1, int(y-r)-1, int(x+r)+2, int(y+r)+2).Intersect(img.Rect)
-	for j := area.Min.Y; j < area.Max.Y; j++ {
-		for i := area.Min.X; i < area.Max.X; i++ {
-			a := clamp(r+.5-math.Hypot(float64(i)+.5-x, float64(j)+.5-y), 0, 1)
-			if a == 0 {
-				continue
-			}
-			at := img.PixOffset(i, j)
-			for n, v := range [4]float64{float64(shade), float64(shade), float64(shade), 255} {
-				img.Pix[at+n] = byte(v*a + float64(img.Pix[at+n])*(1-a))
-			}
-		}
-	}
 }

@@ -34,6 +34,9 @@ type Sample struct {
 	Screen  image.Rectangle
 	Scale   float64 // device pixels per desktop unit
 	Buttons uint8
+	// Scroll is how far the page was scrolled since the last sample, in
+	// desktop points, down the page positive.
+	Scroll float64
 }
 
 type Scene struct {
@@ -67,6 +70,10 @@ type Follower struct {
 	turn                            int     // next fidget
 	taps                            int     // clicks in quick succession
 	clip                            float64 // frames into a sprite
+	roll                            roller
+	move, from                      Motion
+	moveOf                          Action  // which move made it
+	blend                           float64 // seconds since another took over
 }
 
 func (f *Follower) gestureFor(kind Action, seconds float64) {
@@ -115,12 +122,15 @@ var fidgets = [...]struct {
 
 const (
 	danceTime  = 2.6
+	discoTime  = 3.2
+	blendTime  = .25
 	firstRest  = 2.2
 	secondRest = 4.7
 	laterRest  = 5. // between fidgets when the companion never naps
 )
 
-func fidget(a Action) bool { return a >= Look && a <= Chase || a == Dance }
+func fidget(a Action) bool  { return a >= Look && a <= Chase || dancing(a) }
+func dancing(a Action) bool { return a == Dance || a == Disco }
 
 func (f *Follower) fidget(s Settings) {
 	if s.Still || f.idle < f.rest || f.elapsed < f.duration {
@@ -173,7 +183,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 			f.gestureFor(Wake, .53)
 		}
 		// The small slip of a hand after a triple-click does not end a dance.
-		if fidget(f.gesture) && (f.gesture != Dance || distance > 2*scale) {
+		if fidget(f.gesture) && (!dancing(f.gesture) || distance > 2*scale) {
 			f.duration = 0
 		}
 		f.idle, f.rest = 0, firstRest
@@ -196,9 +206,13 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		}
 		if down&Secondary != 0 {
 			f.gestureFor(Reach, .4)
-		} else if down&Primary != 0 && f.taps >= 3 {
-			// More clicks let the dance play on.
-			if f.gesture != Dance || f.elapsed >= f.duration {
+		} else if down&Primary != 0 && f.taps >= 4 {
+			// A fourth click changes the dance. More let it play on.
+			if f.gesture != Disco || f.elapsed >= f.duration {
+				f.gestureFor(Disco, discoTime)
+			}
+		} else if down&Primary != 0 && f.taps == 3 {
+			if !dancing(f.gesture) || f.elapsed >= f.duration {
 				f.gestureFor(Dance, danceTime)
 			}
 		} else if down&Primary != 0 && f.taps == 2 {
@@ -218,6 +232,18 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	}
 	if f.gesture == Wake && f.speed > 220*scale {
 		f.duration = 0
+	}
+	// Scrolling rolls it along. A click, a drag or reduced motion stops that.
+	if s.Still || down != 0 || f.drag {
+		f.roll = roller{}
+	} else {
+		f.roll.advance(dt, m.Scroll)
+		if m.Scroll != 0 {
+			f.idle, f.rest = 0, firstRest
+		}
+		if f.roll.rolling() {
+			f.duration = 0
+		}
 	}
 
 	// A short dead band lets slow, vertical and slightly jittery movements
@@ -285,6 +311,8 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	case s.Still:
 	case f.drag:
 		action, cycles = Grab, clamp(f.speed/(125*k), .36, 3.5)
+	case f.roll.rolling():
+		action = Roll
 	case gesturing:
 		action = f.gesture
 	case !s.NoSleep && f.idle > 7:
@@ -298,16 +326,39 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		f.phase = 0
 	}
 	f.act = action
+	// The move of this step, eased over from whatever came before it.
+	var target Motion
+	switch {
+	case action == Roll:
+		target = f.roll.motion()
+	case action == Disco:
+		target = discoDance(f.elapsed / f.duration)
+	case action == Dance && spriteFor(s.Coat) != nil: // the drawings dance by themselves
+		target = swayDance(f.elapsed / f.duration)
+	}
+	of := Idle
+	if action == Roll || dancing(action) {
+		of = action
+	}
+	if of != f.moveOf {
+		f.from, f.moveOf, f.blend = f.move, of, 0
+	}
+	f.blend += dt
+	f.move = blendMotion(f.from, target, f.blend/blendTime)
+	if s.Still {
+		f.move, f.from = Motion{}, Motion{}
+	}
 	if sp := spriteFor(s.Coat); sp != nil {
 		// The clip plays on through every action, always facing the viewer.
 		// Sleep only slows it down.
-		rate, shown, step := 1., Idle, 0.
+		rate, shown := 1., Idle
 		switch action {
 		case Sleep:
 			rate, shown = spriteSleep, Sleep
-		case Dance:
-			rate, shown = spriteDance, Dance
-			step = math.Floor(f.elapsed/f.duration*danceTime*spriteFPS) / (danceTime * spriteFPS)
+		case Dance, Disco:
+			rate, shown = spriteDance, action
+		case Roll:
+			shown = Roll
 		}
 		n := len(sp.frames)
 		f.clip = math.Mod(f.clip+dt*spriteFPS*rate, float64(n))
@@ -315,7 +366,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		if s.Still {
 			i = sp.rest
 		}
-		pose := Pose{Action: shown, Phase: (float64(i) + .5) / float64(n), Coat: s.Coat, Step: step}
+		pose := Pose{Action: shown, Phase: (float64(i) + .5) / float64(n), Coat: s.Coat, Move: f.move}
 		return Scene{pose, sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale), height}
 	}
 	f.phase = math.Mod(f.phase+dt*cycles, 1)
@@ -333,7 +384,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	h := math.Round(f.heading*90) / 90
 	// A tail chase turns on the spot, so the place beside the pointer still
 	// follows the resting heading.
-	pose := Pose{Action: action, Phase: phase, Heading: h + zoo.Spin(zoo.Action(action), phase), Coat: s.Coat}
+	pose := Pose{Action: action, Phase: phase, Heading: h + zoo.Spin(zoo.Action(action), phase), Coat: s.Coat, Move: f.move}
 	gap := float64(s.Gap) * scale
 	reach := (35+build.HeadX+build.Ahead)*k + gap
 	vertical := -gap * .34

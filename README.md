@@ -44,7 +44,8 @@ Windows builds are unsigned. The Mac app has no Developer ID signature or notari
 - **Move slowly, then flick the mouse.** The cat goes from a walk to a run.
 - **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats.
 - **Click or drag.** Left-click for a paw tap, right-click for a stretch, or drag to see both paws hold on. Birds use their beak and wings.
-- **Double-click or triple-click.** Two clicks make the cat hop, three make it dance.
+- **Click two, three or four times.** Two clicks make the cat hop, three make it dance and four start a second dance: it slides from side to side, squashes and stretches and throws confetti.
+- **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster. It comes to rest upright. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
 - **Wiggle the pointer from side to side.** Try a gentle wiggle for a purr or a quick shake for a tumble.
 - **Rest the mouse.** After a couple of seconds the cat looks around, washes its face, stretches with a yawn, chases its tail or dances. After seven seconds it curls up for a nap.
 
@@ -93,7 +94,7 @@ Setup and removal guides for [Windows](packaging/windows.txt), [macOS](packaging
 
 ## Privacy
 
-The companion reads pointer position and button state to animate the cat. It does not record the screen, save input history, send telemetry or change your cursor scheme. Preferences stay in `cat-cursor-desktop/preferences.json` under your user configuration directory. GNOME uses local extension settings.
+The companion reads pointer position and button state to animate the cat. On a Mac it also reads how far you scroll, from copies of the scroll events, so the page scrolls as usual; this needs no extra macOS permission. It does not record the screen, save input history, send telemetry or change your cursor scheme. Preferences stay in `cat-cursor-desktop/preferences.json` under your user configuration directory. GNOME uses local extension settings.
 
 ## Build from source
 
@@ -108,7 +109,7 @@ go run ./cmd/catcursor --settings
 <details>
 <summary>Play your own frames as the happy cat</summary>
 
-The happy cat is drawn by default. If `local/happy-cat` holds a folder of transparent PNG frames at 30 per second, it plays those instead, on every action, more slowly in its sleep and with a sway, a spin and notes for a dance. Cut them from a green screen video with ffmpeg installed, then build the Mac app with the frames inside.
+The happy cat is drawn by default. If `local/happy-cat` holds a folder of transparent PNG frames at 30 per second, it plays those instead, on every action, more slowly in its sleep and it rolls and dances. Cut them from a green screen video with ffmpeg installed, then build the Mac app with the frames inside.
 
 ```sh
 go run ./cmd/sprite clip.mp4
