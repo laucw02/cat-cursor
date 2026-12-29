@@ -106,6 +106,20 @@ go run ./cmd/catcursor --settings
 ```
 
 <details>
+<summary>Play your own frames as the happy cat</summary>
+
+The happy cat is drawn by default. If `local/happy-cat` holds a folder of transparent PNG frames at 30 per second, it plays those instead, on every action and more slowly in its sleep. Cut them from a green screen video with ffmpeg installed, then build the Mac app with the frames inside.
+
+```sh
+go run ./cmd/sprite clip.mp4
+./packaging/local-mac.sh
+```
+
+No frames ship with this project and git ignores `local/`. Use only footage you may use, and do not share a build that contains someone else’s.
+
+</details>
+
+<details>
 <summary>Command-line options and project structure</summary>
 
 On X11, try a red panda without a tray icon.

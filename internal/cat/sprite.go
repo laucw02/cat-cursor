@@ -1,0 +1,213 @@
+package cat
+
+import (
+	"errors"
+	"image"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"golang.org/x/image/draw"
+)
+
+// The happy cat can be played from a folder of transparent PNG frames that the
+// user supplies, in place of the drawn kitten. No frames ship with this
+// project; see cmd/sprite.
+
+const (
+	spriteFPS    = 30.
+	spriteHeight = 1.15 // standing height of the cat per unit of companion height
+	spriteSleep  = .25  // playback rate while asleep
+)
+
+type spriteImage struct {
+	img *image.RGBA
+	at  image.Point // top left, from the ground below the cat
+}
+
+type Sprite struct {
+	frames []spriteImage
+	height float64         // median height of the cat in source pixels
+	box    image.Rectangle // every frame, from the ground
+	rest   int             // the frame for reduced motion and icons
+}
+
+var sprite *Sprite
+
+// UseSprite replaces the drawn happy cat. Nil restores it. Call before drawing.
+func UseSprite(s *Sprite) { sprite = s }
+
+func spriteFor(c Coat) *Sprite {
+	if c == HappyCat {
+		return sprite
+	}
+	return nil
+}
+
+func inkOf(img *image.RGBA) (r image.Rectangle) {
+	b := img.Rect
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if img.Pix[img.PixOffset(x, y)+3] > 16 {
+				r = r.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return r
+}
+
+// trend is a quantile of the values within reach of i. The window stops at the
+// ends of the clip, where the camera does not wrap around.
+func trend(v []int, i, reach int, q float64) int {
+	near := slices.Clone(v[max(0, i-reach):min(len(v), i+reach+1)])
+	slices.Sort(near)
+	return near[int(q*float64(len(near)-1))]
+}
+
+// LoadSprite reads the frames in name order. Frames share one canvas size.
+func LoadSprite(dir string) (*Sprite, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.png"))
+	if err != nil || len(paths) == 0 {
+		return nil, errors.New("no frames in " + dir)
+	}
+	slices.Sort(paths)
+	var full []*image.RGBA
+	var inks []image.Rectangle
+	var bottoms, middles, heights []int
+	for _, p := range paths {
+		f, err := os.Open(p)
+		if err != nil {
+			return nil, err
+		}
+		src, err := png.Decode(f)
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		img := image.NewRGBA(image.Rect(0, 0, src.Bounds().Dx(), src.Bounds().Dy()))
+		draw.Draw(img, img.Rect, src, src.Bounds().Min, draw.Src)
+		r := inkOf(img)
+		if r.Empty() {
+			return nil, errors.New("empty frame " + p)
+		}
+		full, inks = append(full, img), append(inks, r)
+		bottoms = append(bottoms, r.Max.Y)
+		middles = append(middles, (r.Min.X+r.Max.X)/2)
+		heights = append(heights, r.Dy())
+	}
+	s := &Sprite{}
+	for i, img := range full {
+		// Follow the ground and the middle over about a second. That removes
+		// the slow drift of a hand-held camera and keeps every bounce.
+		ground := image.Pt(trend(middles, i, 18, .5), trend(bottoms, i, 18, .85))
+		r := inks[i]
+		cut := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+		draw.Draw(cut, cut.Rect, img, r.Min, draw.Src)
+		at := r.Min.Sub(ground)
+		s.frames = append(s.frames, spriteImage{cut, at})
+		s.box = s.box.Union(cut.Rect.Add(at))
+		if heights[i] > heights[s.rest] {
+			s.rest = i
+		}
+	}
+	sorted := slices.Clone(heights)
+	slices.Sort(sorted)
+	s.height = float64(sorted[len(sorted)/2])
+	return s, nil
+}
+
+// spriteCache holds the frames scaled to one size, made as they are needed.
+type spriteCache struct {
+	of     *Sprite
+	height int
+	k      float64
+	frames []spriteImage
+	out    Frame
+	last   int
+}
+
+func (c *spriteCache) render(s *Sprite, phase float64, height int) Frame {
+	height = min(max(height, 16), 384)
+	if c.of != s || c.height != height {
+		k := spriteHeight * float64(height) / s.height
+		side := int(math.Ceil(float64(max(s.box.Dx(), s.box.Dy()))*k)) + 4
+		mid := s.box.Min.Add(s.box.Max)
+		origin := image.Pt(side/2-int(math.Round(float64(mid.X)*k/2)), side/2-int(math.Round(float64(mid.Y)*k/2)))
+		ink := image.Rectangle{scalePoint(s.box.Min, k), scalePoint(s.box.Max, k)}.Add(origin)
+		*c = spriteCache{of: s, height: height, k: k, frames: make([]spriteImage, len(s.frames)), last: -1,
+			out: Frame{Image: image.NewRGBA(image.Rect(0, 0, side, side)), Origin: origin, Ink: ink}}
+	}
+	i := min(max(int(phase*float64(len(s.frames))), 0), len(s.frames)-1)
+	if i == c.last {
+		return c.out
+	}
+	if c.frames[i].img == nil {
+		src := s.frames[i]
+		size := scalePoint(src.img.Rect.Max, c.k)
+		img := image.NewRGBA(image.Rect(0, 0, max(1, size.X), max(1, size.Y)))
+		draw.CatmullRom.Scale(img, img.Rect, src.img, src.img.Rect, draw.Src, nil)
+		c.frames[i] = spriteImage{img, scalePoint(src.at, c.k)}
+	}
+	f := c.frames[i]
+	clear(c.out.Image.Pix)
+	draw.Draw(c.out.Image, f.img.Rect.Add(c.out.Origin).Add(f.at), f.img, image.Point{}, draw.Src)
+	c.last = i
+	return c.out
+}
+
+func scalePoint(p image.Point, k float64) image.Point {
+	return image.Pt(int(math.Round(float64(p.X)*k)), int(math.Round(float64(p.Y)*k)))
+}
+
+// origin places the whole animation beside the pointer, along the heading that
+// the drawn cats use, so that no frame of it covers the hotspot.
+func (s *Sprite) origin(x, y, heading float64, screen image.Rectangle, height int, gap float64) image.Point {
+	k := spriteHeight * float64(height) / s.height
+	halfW, halfH := float64(s.box.Dx())*k/2, float64(s.box.Dy())*k/2
+	sn, cs := math.Sincos(heading)
+	a, b := halfW+gap, halfH+gap
+	d := math.Min(a/math.Max(math.Abs(cs), 1e-6), b/math.Max(math.Abs(sn), 1e-6))
+	cx, cy := x-cs*d, y-sn*d
+	// Without room above or below the pointer, stand beside it.
+	if !screen.Empty() && (cy-halfH < float64(screen.Min.Y) || cy+halfH > float64(screen.Max.Y)) {
+		cx = x - math.Copysign(a, cs)
+	}
+	mid := s.box.Min.Add(s.box.Max)
+	return image.Pt(int(math.Round(cx-float64(mid.X)*k/2)), int(math.Round(cy-float64(mid.Y)*k/2)))
+}
+
+// icon is the head of the resting frame.
+func (s *Sprite) icon(size int) *image.RGBA {
+	img := s.frames[s.rest].img
+	h := img.Rect.Dy()
+	sum, n := 0, 0
+	for y := range h / 5 {
+		for x := range img.Rect.Dx() {
+			if img.Pix[img.PixOffset(x, y)+3] > 128 {
+				sum, n = sum+x, n+1
+			}
+		}
+	}
+	mid := img.Rect.Dx() / 2
+	if n > 0 {
+		mid = sum / n
+	}
+	side := h * 2 / 5
+	src := image.Rect(mid-side/2, -side/25, mid-side/2+side, side-side/25)
+	out := image.NewRGBA(image.Rect(0, 0, size, size))
+	draw.CatmullRom.Scale(out, out.Rect, img, src, draw.Src, nil)
+	// Round it off, like the heads it sits beside.
+	r := float64(size) / 2
+	for y := range size {
+		for x := range size {
+			cover := clamp(r-math.Hypot(float64(x)+.5-r, float64(y)+.5-r), 0, 1)
+			at := out.PixOffset(x, y)
+			for i := at; i < at+4; i++ {
+				out.Pix[i] = byte(float64(out.Pix[i]) * cover)
+			}
+		}
+	}
+	return out
+}

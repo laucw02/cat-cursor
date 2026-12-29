@@ -14,6 +14,9 @@ import (
 // Icon reuses the 3-D head and eye shader so the small menu and file icons
 // follow the same proportions, stroke and coat as the desktop companion.
 func Icon(coat Coat, size int) *image.RGBA {
+	if s := spriteFor(coat); s != nil {
+		return s.icon(size)
+	}
 	if coat >= firstAnimal {
 		return crop(Frame(zoo.Portrait(int(coat-firstAnimal), max(320, size*4))), size)
 	}

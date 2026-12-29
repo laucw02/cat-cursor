@@ -8,3 +8,4 @@ cmd/catcursor/icon_windows_*.syso
 __pycache__/
 *.log
 .DS_Store
+local/

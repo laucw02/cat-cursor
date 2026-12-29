@@ -84,7 +84,30 @@ func save(s cat.Settings, path string) error {
 	return os.Rename(f.Name(), path)
 }
 
+// loadSprite looks for frames for the happy cat: in the folder named by
+// CAT_CURSOR_SPRITE, inside a local app bundle, beside the program, then in
+// local/ under the working directory. Without them the cat is drawn.
+func loadSprite() {
+	dirs := []string{os.Getenv("CAT_CURSOR_SPRITE")}
+	if exe, err := os.Executable(); err == nil {
+		dirs = append(dirs, filepath.Join(filepath.Dir(exe), "..", "Resources", "happy-cat"), filepath.Join(filepath.Dir(exe), "happy-cat"))
+	}
+	for _, dir := range append(dirs, filepath.Join("local", "happy-cat")) {
+		if _, err := os.Stat(dir); dir == "" || err != nil {
+			continue
+		}
+		s, err := cat.LoadSprite(dir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Drawing the happy cat:", err)
+			continue
+		}
+		cat.UseSprite(s)
+		return
+	}
+}
+
 func main() {
+	loadSprite()
 	s, path := preferences()
 	a := &app{settings: s, config: path, actions: make(chan int, 16)}
 	flag.BoolVar(&a.smoke, "smoke", false, "run briefly and exit without saving changes")

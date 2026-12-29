@@ -66,6 +66,7 @@ type Follower struct {
 	tapped, rest                    float64 // since the last click, and until the next fidget
 	turn                            int     // next fidget
 	taps                            int     // clicks in quick succession
+	clip                            float64 // frames into a sprite
 }
 
 func (f *Follower) gestureFor(kind Action, seconds float64) {
@@ -157,7 +158,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		if left {
 			angle = math.Pi - angle
 		}
-		*f = Follower{ready: true, left: left, previous: m, x: x, y: y, aimX: x, aimY: y, heading: angle, want: angle, pressed: m.Pointer, tapped: 1, rest: firstRest, turn: f.turn}
+		*f = Follower{ready: true, left: left, previous: m, x: x, y: y, aimX: x, aimY: y, heading: angle, want: angle, pressed: m.Pointer, tapped: 1, rest: firstRest, turn: f.turn, clip: f.clip}
 	}
 	dt = clamp(dt, .001, .12)
 	dx, dy := float64(m.Pointer.X-f.previous.Pointer.X), float64(m.Pointer.Y-f.previous.Pointer.Y)
@@ -297,6 +298,22 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		f.phase = 0
 	}
 	f.act = action
+	if sp := spriteFor(s.Coat); sp != nil {
+		// The clip plays on through every action, always facing the viewer.
+		// Sleep only slows it down.
+		rate, shown := 1., Idle
+		if action == Sleep {
+			rate, shown = spriteSleep, Sleep
+		}
+		n := len(sp.frames)
+		f.clip = math.Mod(f.clip+dt*spriteFPS*rate, float64(n))
+		i := int(f.clip)
+		if s.Still {
+			i = sp.rest
+		}
+		pose := Pose{Action: shown, Phase: (float64(i) + .5) / float64(n), Coat: s.Coat}
+		return Scene{pose, sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale), height}
+	}
 	f.phase = math.Mod(f.phase+dt*cycles, 1)
 	phase := f.phase
 	if gesturing {

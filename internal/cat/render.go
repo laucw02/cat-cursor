@@ -27,9 +27,13 @@ type Renderer struct {
 	last                        Pose
 	valid                       bool
 	animals                     zoo.Renderer
+	sprites                     spriteCache
 }
 
 func (r *Renderer) Render(p Pose, height int) Frame {
+	if s := spriteFor(p.Coat); s != nil {
+		return r.sprites.render(s, p.Phase, height)
+	}
 	if p.Coat >= firstAnimal {
 		pose := zoo.Pose{Action: zoo.Action(p.Action), Phase: p.Phase, Heading: p.Heading}
 		return Frame(r.animals.Render(int(p.Coat-firstAnimal), pose, height))
