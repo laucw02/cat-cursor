@@ -16,7 +16,7 @@ var Animals = []*Animal{
 	mouse(), hamster(), hedgehog(), pig(), cow(), sheep(),
 	deer(), giraffe(), zebra(), elephant(), capybara(), axolotl(),
 	penguin(), duck(), hen(), owl(), frog(), turtle(),
-	siamese(), calico(), tuxedo(), silverTabby(), persian(), scottishFold(), sphynx(), bengal(),
+	siamese(), calico(), tuxedo(), silverTabby(), persian(), scottishFold(), sphynx(), bengal(), happy(),
 }
 
 func dog() *Animal { // beagle

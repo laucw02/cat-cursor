@@ -47,7 +47,7 @@ func TestMenuListsEveryAnimal(t *testing.T) {
 		}
 	}
 	names := a.groups()[0].labels
-	if len(names) != cat.Coats || len(names) != 40 {
+	if len(names) != cat.Coats || len(names) != 41 {
 		t.Fatalf("menu lists %d animals", len(names))
 	}
 	for i, name := range names {

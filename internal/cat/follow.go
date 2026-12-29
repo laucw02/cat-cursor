@@ -14,7 +14,7 @@ type Settings struct {
 	NoSleep, Still   bool
 }
 
-func Defaults() Settings { return Settings{Size: 56, Gap: 8, Speed: 64} }
+func Defaults() Settings { return Settings{Coat: HappyCat, Size: 56, Gap: 8, Speed: 64} }
 func (s Settings) Valid() bool {
 	return int(s.Coat) < Coats && s.Size >= 32 && s.Size <= 116 && s.Gap >= 0 && s.Gap <= 32 && s.Speed >= 0 && s.Speed <= 100
 }
@@ -202,6 +202,8 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 			}
 		} else if down&Primary != 0 && f.taps == 2 {
 			f.gestureFor(Jump, .56)
+		} else if s.Coat.build().Joy {
+			f.gestureFor(Tap, .6) // time for two hops
 		} else {
 			f.gestureFor(Tap, .32)
 		}
@@ -272,7 +274,12 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	}
 	f.x += ex * t
 	f.y += ey * t
+	build := s.Coat.build()
 	action, cycles := Idle, .36
+	steps := 36. // still frames in a resting cycle
+	if build.Joy {
+		cycles, steps = .5, 72 // a livelier rest, drawn more often
+	}
 	switch {
 	case s.Still:
 	case f.drag:
@@ -300,18 +307,20 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	}
 	// Stable quantization allows exact reuse of idle frames between samples.
 	if action == Idle || action == Sleep {
-		phase = math.Floor(phase*36) / 36
+		phase = math.Floor(phase*steps) / steps
 	}
 	h := math.Round(f.heading*90) / 90
 	// A tail chase turns on the spot, so the place beside the pointer still
 	// follows the resting heading.
 	pose := Pose{Action: action, Phase: phase, Heading: h + zoo.Spin(zoo.Action(action), phase), Coat: s.Coat}
 	gap := float64(s.Gap) * scale
-	build := s.Coat.build()
 	reach := (35+build.HeadX+build.Ahead)*k + gap
 	vertical := -gap * .34
 	if action == Grab || action == Tap {
 		ahead, up := build.Touch() // the paws or beak land on the hotspot
+		if build.Joy && action == Tap {
+			ahead, up = zoo.JoyTouch()
+		}
 		reach, vertical = ahead*k, up*k
 	}
 	if nearTop {

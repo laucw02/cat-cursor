@@ -106,7 +106,7 @@ func main() {
 	model.Show()
 	must(os.WriteFile("docs/settings.png", cat.PNG(model.Draw(cat.Defaults(), image.Pt(2*panel.Width, 2*panel.Height), image.Pt(-1, -1), 0, time.Now())), 0644))
 	must(os.WriteFile("docs/animals.png", cat.PNG(lineup(false, 10)), 0644))
-	must(os.WriteFile("docs/cats.png", cat.PNG(lineup(true, 5)), 0644))
+	must(os.WriteFile("docs/cats.png", cat.PNG(lineup(true, 6)), 0644))
 	p := palette()
 	movie := gif.GIF{LoopCount: 0}
 	cache := make(map[color.RGBA]byte)

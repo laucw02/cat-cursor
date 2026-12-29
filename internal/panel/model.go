@@ -15,9 +15,9 @@ const firstY, spacing = 504, 61
 const sliderStart, sliderEnd = 31, 409
 
 // The portraits sit in a grid between the preview and the sliders.
-const columns = 8
-const gridX, gridY = 45, 265 // middle of the first portrait
-const cellX, cellY = 50, 44
+const columns = 9
+const gridX, gridY = 36, 265 // middle of the first portrait
+const cellX, cellY = 46, 44
 
 func portrait(i int) (x, y int) { return gridX + i%columns*cellX, gridY + i/columns*cellY }
 

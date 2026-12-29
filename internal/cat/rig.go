@@ -39,6 +39,10 @@ const (
 	firstAnimal
 )
 
+// HappyCat is the default companion. Preferences store the position, so it
+// stays put when more animals are added after it.
+const HappyCat = firstAnimal + 38
+
 // Coats is the number of companions to choose from.
 var Coats = int(firstAnimal) + len(zoo.Animals)
 

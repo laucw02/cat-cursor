@@ -11,6 +11,7 @@ type Build struct {
 	Hoof                         rgb
 	Bird                         bool // two legs and wings
 	Upright                      bool // bird that stands tall
+	Joy                          bool // a cat that bounces on its hind legs
 }
 
 type Eyes struct {
@@ -130,9 +131,12 @@ func (a *Animal) draw(r rig) {
 	if m.tap {
 		m.stretch = smooth(p.Phase*3.4) * (1 - smooth((p.Phase-.48)*2))
 	}
-	if a.Build.Bird {
+	switch {
+	case a.Build.Bird:
 		a.bird(r, m)
-	} else {
+	case a.Build.Joy && standing(p.Action):
+		a.joy(r, m)
+	default:
 		a.quad(r, m)
 	}
 }
