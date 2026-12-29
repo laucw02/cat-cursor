@@ -108,7 +108,7 @@ go run ./cmd/catcursor --settings
 <details>
 <summary>Play your own frames as the happy cat</summary>
 
-The happy cat is drawn by default. If `local/happy-cat` holds a folder of transparent PNG frames at 30 per second, it plays those instead, on every action and more slowly in its sleep. Cut them from a green screen video with ffmpeg installed, then build the Mac app with the frames inside.
+The happy cat is drawn by default. If `local/happy-cat` holds a folder of transparent PNG frames at 30 per second, it plays those instead, on every action, more slowly in its sleep and with a sway, a spin and notes for a dance. Cut them from a green screen video with ffmpeg installed, then build the Mac app with the frames inside.
 
 ```sh
 go run ./cmd/sprite clip.mp4

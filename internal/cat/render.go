@@ -32,7 +32,7 @@ type Renderer struct {
 
 func (r *Renderer) Render(p Pose, height int) Frame {
 	if s := spriteFor(p.Coat); s != nil {
-		return r.sprites.render(s, p.Phase, height)
+		return r.sprites.render(s, p, height)
 	}
 	if p.Coat >= firstAnimal {
 		pose := zoo.Pose{Action: zoo.Action(p.Action), Phase: p.Phase, Heading: p.Heading}

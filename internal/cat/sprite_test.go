@@ -98,6 +98,32 @@ func TestSprite(t *testing.T) {
 	if n := count(settings, m, 1, 60); n != awake {
 		t.Errorf("%d frames in a second while pressed", n)
 	}
+	// Three clicks make it dance: the picture changes even on a repeated frame.
+	var f Follower
+	click := middle()
+	f.Advance(dt, click, settings)
+	for range 3 {
+		click.Buttons = Primary
+		f.Advance(dt, click, settings)
+		click.Buttons = 0
+		f.Advance(dt, click, settings)
+	}
+	moved := 0
+	var plain Renderer
+	for range 100 {
+		sc := f.Advance(dt, click, settings)
+		if sc.Pose.Action != Dance {
+			continue
+		}
+		still := sc.Pose
+		still.Action, still.Step = Idle, 0
+		if string(r.Render(sc.Pose, sc.Height).Image.Pix) != string(plain.Render(still, sc.Height).Image.Pix) {
+			moved++
+		}
+	}
+	if moved < 80 {
+		t.Errorf("danced for %d frames", moved)
+	}
 	settings.Still = true
 	if n := count(settings, middle(), 1, 60); n != 1 {
 		t.Errorf("reduced motion showed %d frames", n)

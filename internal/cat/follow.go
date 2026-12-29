@@ -301,9 +301,13 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	if sp := spriteFor(s.Coat); sp != nil {
 		// The clip plays on through every action, always facing the viewer.
 		// Sleep only slows it down.
-		rate, shown := 1., Idle
-		if action == Sleep {
+		rate, shown, step := 1., Idle, 0.
+		switch action {
+		case Sleep:
 			rate, shown = spriteSleep, Sleep
+		case Dance:
+			rate, shown = spriteDance, Dance
+			step = math.Floor(f.elapsed/f.duration*danceTime*spriteFPS) / (danceTime * spriteFPS)
 		}
 		n := len(sp.frames)
 		f.clip = math.Mod(f.clip+dt*spriteFPS*rate, float64(n))
@@ -311,7 +315,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		if s.Still {
 			i = sp.rest
 		}
-		pose := Pose{Action: shown, Phase: (float64(i) + .5) / float64(n), Coat: s.Coat}
+		pose := Pose{Action: shown, Phase: (float64(i) + .5) / float64(n), Coat: s.Coat, Step: step}
 		return Scene{pose, sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale), height}
 	}
 	f.phase = math.Mod(f.phase+dt*cycles, 1)

@@ -73,6 +73,7 @@ type Pose struct {
 	Action         Action
 	Phase, Heading float64
 	Coat           Coat
+	Step           float64 // how far into its dance a sprite is
 }
 
 const (
