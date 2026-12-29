@@ -197,9 +197,13 @@ func (m *Model) Draw(s cat.Settings, size, mouse image.Point, buttons uint8, now
 		mouse = m.at(192, 160)
 		buttons = 0
 	}
-	sc := m.follower.Advance(dt, cat.Sample{Pointer: mouse, Screen: preview.Inset(px(3 * m.scale)), Scale: m.scale * 1.4, Buttons: buttons}, s)
+	zoom := 1.4
+	if cat.Smooth(s.Coat) {
+		zoom = 1 // standing tall, it only just fits at its own size
+	}
+	sc := m.follower.Advance(dt, cat.Sample{Pointer: mouse, Screen: preview.Inset(px(3 * m.scale)), Scale: m.scale * zoom, Buttons: buttons}, s)
 	f := m.renderer.Render(sc.Pose, sc.Height)
-	pos := f.Place(sc.Origin, preview.Inset(px(3*m.scale)))
+	pos := sc.Position(f, preview.Inset(px(3*m.scale)))
 	draw.Draw(m.front, m.front.Rect, m.base, image.Point{}, draw.Src)
 	dest := f.Image.Rect.Add(pos).Intersect(preview)
 	draw.Draw(m.front, dest, f.Image, dest.Min.Sub(pos), draw.Over)

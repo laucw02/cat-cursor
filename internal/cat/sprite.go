@@ -12,9 +12,9 @@ import (
 	"golang.org/x/image/draw"
 )
 
-// The happy cat can be played from a folder of transparent PNG frames that the
-// user supplies, in place of the drawn kitten. No frames ship with this
-// project; see cmd/sprite.
+// The happy cat can be shown with transparent pictures the user supplies, in
+// place of the drawn kitten: a pose set (poses.go), or a folder of clip frames
+// played in name order (cmd/sprite). Neither ships with this project.
 
 const (
 	spriteFPS    = 30.
@@ -33,7 +33,12 @@ type Sprite struct {
 	height float64         // median height of the cat in source pixels
 	box    image.Rectangle // every frame, from the ground
 	rest   int             // the frame for reduced motion and icons
+	views  bool            // a pose set rather than a clip
 }
+
+// Smooth reports whether a companion moves between its pictures at the full
+// frame rate, even at rest.
+func Smooth(c Coat) bool { s := spriteFor(c); return s != nil && s.views }
 
 var sprite *Sprite
 
@@ -67,8 +72,12 @@ func trend(v []int, i, reach int, q float64) int {
 	return near[int(q*float64(len(near)-1))]
 }
 
-// LoadSprite reads the frames in name order. Frames share one canvas size.
+// LoadSprite reads a pose set, or else clip frames in name order. Either way
+// the pictures share one canvas size.
 func LoadSprite(dir string) (*Sprite, error) {
+	if _, err := os.Stat(filepath.Join(dir, "0-front-open.png")); err == nil {
+		return loadPoses(dir)
+	}
 	paths, err := filepath.Glob(filepath.Join(dir, "*.png"))
 	if err != nil || len(paths) == 0 {
 		return nil, errors.New("no frames in " + dir)
@@ -126,9 +135,11 @@ type spriteCache struct {
 	frames []spriteImage
 	out    Frame
 	last   int
+	key    poseKey // the picture of a pose set now in out
 }
 
-func (c *spriteCache) render(s *Sprite, p Pose, height int) Frame {
+// use prepares the cache for a sprite at a size, and returns the size in use.
+func (c *spriteCache) use(s *Sprite, height int) int {
 	height = min(max(height, 16), 384)
 	if c.of != s || c.height != height {
 		k := spriteHeight * float64(height) / s.height
@@ -140,22 +151,42 @@ func (c *spriteCache) render(s *Sprite, p Pose, height int) Frame {
 		*c = spriteCache{of: s, height: height, k: k, frames: make([]spriteImage, len(s.frames)), last: -1,
 			out: Frame{Image: image.NewRGBA(image.Rect(0, 0, side, side)), Origin: origin, Ink: ink}}
 	}
+	return height
+}
+
+func (c *spriteCache) render(s *Sprite, p Pose, height int) Frame {
+	height = c.use(s, height)
+	if s.views {
+		key := s.picture(p, height)
+		if c.last < 0 || key != c.key {
+			clear(c.out.Image.Pix)
+			c.draw(key)
+			c.key, c.last = key, 0
+		}
+		return c.out
+	}
 	i := min(max(int(p.Phase*float64(len(s.frames))), 0), len(s.frames)-1)
 	if i == c.last {
 		return c.out
 	}
-	if c.frames[i].img == nil {
-		src := s.frames[i]
-		size := scalePoint(src.img.Rect.Max, c.k)
-		img := image.NewRGBA(image.Rect(0, 0, max(1, size.X), max(1, size.Y)))
-		draw.CatmullRom.Scale(img, img.Rect, src.img, src.img.Rect, draw.Src, nil)
-		c.frames[i] = spriteImage{img, scalePoint(src.at, c.k)}
-	}
-	f := c.frames[i]
+	f := c.scaled(i)
 	clear(c.out.Image.Pix)
 	draw.Draw(c.out.Image, f.img.Rect.Add(c.out.Origin).Add(f.at), f.img, image.Point{}, draw.Src)
 	c.last = i
 	return c.out
+}
+
+// scaled returns a picture at the size in use, with a clear edge one pixel
+// wide so that it can be moved by parts of a pixel.
+func (c *spriteCache) scaled(i int) spriteImage {
+	if c.frames[i].img == nil {
+		src := c.of.frames[i]
+		size := scalePoint(src.img.Rect.Max, c.k)
+		img := image.NewRGBA(image.Rect(0, 0, max(1, size.X)+2, max(1, size.Y)+2))
+		draw.CatmullRom.Scale(img, img.Rect.Inset(1), src.img, src.img.Rect, draw.Src, nil)
+		c.frames[i] = spriteImage{img, scalePoint(src.at, c.k).Sub(image.Pt(1, 1))}
+	}
+	return c.frames[i]
 }
 
 func scalePoint(p image.Point, k float64) image.Point {
@@ -195,8 +226,12 @@ func (s *Sprite) icon(size int) *image.RGBA {
 	if n > 0 {
 		mid = sum / n
 	}
-	side := h * 2 / 5
-	src := image.Rect(mid-side/2, -side/25, mid-side/2+side, side-side/25)
+	side, above := h*2/5, h*2/125
+	if s.views {
+		// Sharp pictures, with the ears well inside the circle.
+		side, above = h*12/25, h/17
+	}
+	src := image.Rect(mid-side/2, -above, mid-side/2+side, side-above)
 	out := image.NewRGBA(image.Rect(0, 0, size, size))
 	draw.CatmullRom.Scale(out, out.Rect, img, src, draw.Src, nil)
 	// Round it off, like the heads it sits beside.

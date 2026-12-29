@@ -137,7 +137,7 @@ func main() {
 			scene := advance(&fs[j], m, s, i)
 			fr := rs[j].Render(scene.Pose, scene.Height)
 			offset := image.Pt(340*j, 0)
-			pos := fr.Place(scene.Origin, m.Screen).Add(offset)
+			pos := scene.Position(fr, m.Screen).Add(offset)
 			target := fr.Image.Rect.Add(pos).Intersect(m.Screen.Add(offset))
 			draw.Draw(img, target, fr.Image, target.Min.Sub(pos), draw.Over)
 			panel.Arrow(img, m.Pointer.Add(offset), 1)

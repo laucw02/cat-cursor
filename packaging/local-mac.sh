@@ -1,6 +1,7 @@
 #!/bin/sh
-# Build "out/Cat Cursor.app" for this Mac. Frames in local/happy-cat, if any,
-# go inside it; they are not part of the project and must not be shared.
+# Build "out/Cat Cursor.app" for this Mac. Happy cat pictures in local/360/poses
+# or else frames in local/happy-cat, if any, go inside it; they are not part of
+# the project and must not be shared.
 set -eu
 cd "$(dirname "$0")/.."
 app="out/Cat Cursor.app/Contents"
@@ -10,7 +11,9 @@ mkdir -p "$app/MacOS" "$app/Resources"
 cp packaging/Info.plist "$app/"
 cp out/CatCursor.icns "$app/Resources/"
 go build -buildvcs=false -o "$app/MacOS/CatCursor" ./cmd/catcursor
-if [ -d local/happy-cat ]; then
+if [ -d local/360/poses ]; then
+	cp -R local/360/poses "$app/Resources/happy-cat-poses"
+elif [ -d local/happy-cat ]; then
 	cp -R local/happy-cat "$app/Resources/"
 fi
 codesign --force --sign - "out/Cat Cursor.app"

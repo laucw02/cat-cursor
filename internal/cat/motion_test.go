@@ -46,11 +46,11 @@ func TestRoller(t *testing.T) {
 // Four clicks, then every other move, for drawn and framed companions.
 func TestMoves(t *testing.T) {
 	defer UseSprite(nil)
-	framed := fakeSprite(t)
+	framed, stills := fakeSprite(t), fakePoses(t)
 	for _, c := range []struct {
 		coat   Coat
 		sprite *Sprite
-	}{{HappyCat, framed}, {HappyCat, nil}, {Black, nil}, {firstAnimal + 1, nil}} {
+	}{{HappyCat, stills}, {HappyCat, framed}, {HappyCat, nil}, {Black, nil}, {firstAnimal + 1, nil}} {
 		UseSprite(c.sprite)
 		settings := Defaults()
 		settings.Coat = c.coat
@@ -88,7 +88,7 @@ func TestMoves(t *testing.T) {
 			t.Fatalf("four clicks gave %d", a)
 		}
 		click(2)
-		for range 300 {
+		for range 500 {
 			step()
 		}
 		if last != (Motion{}) {
@@ -98,7 +98,8 @@ func TestMoves(t *testing.T) {
 		for range 30 {
 			step()
 		}
-		if sc := step(); sc.Pose.Action != Roll || sc.Pose.Move.Roll == 0 {
+		circles := Smooth(c.coat)
+		if sc := step(); sc.Pose.Action != Roll || (sc.Pose.Move.Roll == 0) != circles {
 			t.Fatalf("scrolling gave %+v", sc.Pose)
 		}
 		m.Scroll = 0

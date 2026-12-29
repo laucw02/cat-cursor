@@ -43,6 +43,15 @@ type Scene struct {
 	Pose   Pose
 	Origin image.Point
 	Height int
+	Free   bool // may pass the edge of the screen, so as to stay round the pointer
+}
+
+// Position is the top left of the frame of a scene on the desktop.
+func (s Scene) Position(f Frame, screen image.Rectangle) image.Point {
+	if s.Free {
+		screen = image.Rectangle{}
+	}
+	return f.Place(s.Origin, screen)
 }
 
 // Place prevents the cat from being cut off by display edges. Use the actual
@@ -69,8 +78,14 @@ type Follower struct {
 	tapped, rest                    float64 // since the last click, and until the next fidget
 	turn                            int     // next fidget
 	taps                            int     // clicks in quick succession
-	clip                            float64 // frames into a sprite
+	clip                            float64 // frames into a sprite, or bounces of a pose set
+	vx, vy                          float64 // the pointer, smoothed
+	view                            float64 // which side a pose set shows, 0 to 8
+	aim                             int     // and which it is turning to
+	stopped                         float64 // seconds the pointer has been slow
+	slow                            float64 // how much longer this companion dances
 	roll                            roller
+	circle                          orbit
 	move, from                      Motion
 	moveOf                          Action  // which move made it
 	blend                           float64 // seconds since another took over
@@ -80,6 +95,9 @@ func (f *Follower) gestureFor(kind Action, seconds float64) {
 	f.gesture = kind
 	f.elapsed = 0
 	f.duration = seconds
+	if dancing(kind) && f.slow > 0 {
+		f.duration *= f.slow
+	}
 }
 
 func (f *Follower) shake(dx, dt, k float64) {
@@ -168,13 +186,19 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		if left {
 			angle = math.Pi - angle
 		}
-		*f = Follower{ready: true, left: left, previous: m, x: x, y: y, aimX: x, aimY: y, heading: angle, want: angle, pressed: m.Pointer, tapped: 1, rest: firstRest, turn: f.turn, clip: f.clip}
+		*f = Follower{ready: true, left: left, previous: m, x: x, y: y, aimX: x, aimY: y, heading: angle, want: angle, pressed: m.Pointer, tapped: 1, rest: firstRest, turn: f.turn, clip: f.clip, view: f.view, aim: f.aim}
 	}
 	dt = clamp(dt, .001, .12)
 	dx, dy := float64(m.Pointer.X-f.previous.Pointer.X), float64(m.Pointer.Y-f.previous.Pointer.Y)
 	distance := math.Hypot(dx, dy)
 	down := m.Buttons &^ f.previous.Buttons
+	f.slow = 1
+	if Smooth(s.Coat) {
+		f.slow = 1 / tempo
+	}
 	f.speed += (distance/dt - f.speed) * (1 - math.Exp(-dt*15))
+	f.vx += (dx/dt - f.vx) * (1 - math.Exp(-dt*11))
+	f.vy += (dy/dt - f.vy) * (1 - math.Exp(-dt*11))
 	f.idle += dt
 	f.elapsed += dt
 	f.tapped += dt
@@ -234,16 +258,29 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		f.duration = 0
 	}
 	// Scrolling rolls it along. A click, a drag or reduced motion stops that.
-	if s.Still || down != 0 || f.drag {
+	// A pose set circles the pointer instead, which a click does not stop.
+	circles := Smooth(s.Coat)
+	switch {
+	case s.Still:
+		f.roll, f.circle = roller{}, orbit{}
+	case circles:
 		f.roll = roller{}
-	} else {
+		if f.drag {
+			f.circle.stop()
+		} else {
+			f.circle.advance(dt, m.Scroll)
+		}
+	case down != 0 || f.drag:
+		f.roll, f.circle = roller{}, orbit{}
+	default:
+		f.circle = orbit{}
 		f.roll.advance(dt, m.Scroll)
-		if m.Scroll != 0 {
-			f.idle, f.rest = 0, firstRest
-		}
-		if f.roll.rolling() {
-			f.duration = 0
-		}
+	}
+	if !s.Still && m.Scroll != 0 {
+		f.idle, f.rest = 0, firstRest
+	}
+	if f.roll.rolling() || f.circle.turning() {
+		f.duration = 0
 	}
 
 	// A short dead band lets slow, vertical and slightly jittery movements
@@ -311,7 +348,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	case s.Still:
 	case f.drag:
 		action, cycles = Grab, clamp(f.speed/(125*k), .36, 3.5)
-	case f.roll.rolling():
+	case f.roll.rolling() || f.circle.turning():
 		action = Roll
 	case gesturing:
 		action = f.gesture
@@ -329,7 +366,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	// The move of this step, eased over from whatever came before it.
 	var target Motion
 	switch {
-	case action == Roll:
+	case action == Roll && !circles:
 		target = f.roll.motion()
 	case action == Disco:
 		target = discoDance(f.elapsed / f.duration)
@@ -348,7 +385,12 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	if s.Still {
 		f.move, f.from = Motion{}, Motion{}
 	}
-	if sp := spriteFor(s.Coat); sp != nil {
+	if sp := spriteFor(s.Coat); sp != nil && sp.views {
+		gap := float64(s.Gap) * scale
+		origin, free := f.place(dt, sp, m, height, gap)
+		pose := f.turnaround(dt, k, action, s)
+		return Scene{pose, origin, height, free}
+	} else if sp != nil {
 		// The clip plays on through every action, always facing the viewer.
 		// Sleep only slows it down.
 		rate, shown := 1., Idle
@@ -367,7 +409,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 			i = sp.rest
 		}
 		pose := Pose{Action: shown, Phase: (float64(i) + .5) / float64(n), Coat: s.Coat, Move: f.move}
-		return Scene{pose, sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale), height}
+		return Scene{pose, sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale), height, false}
 	}
 	f.phase = math.Mod(f.phase+dt*cycles, 1)
 	phase := f.phase
@@ -405,6 +447,63 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		reach += k * math.Pow(-sn, 3) * (55 + build.Above)
 	}
 	origin := image.Pt(int(math.Round(f.x-cs*reach)), int(math.Round(f.y-sn*reach*Pitch+vertical)))
-	return Scene{pose, origin, height}
+	return Scene{pose, origin, height, false}
 }
+
+const (
+	viewRate  = 18. // eighths of a turn per second
+	viewSlack = .66 // eighths the direction must be off before the aim changes
+)
+
+// turnaround poses a pose set. It faces the way the pointer is going, turning
+// through the sides between, and comes back to the front when that stops.
+func (f *Follower) turnaround(dt, k float64, action Action, s Settings) Pose {
+	if s.Still {
+		f.view, f.aim = 0, 0
+		return Pose{Action: Idle, Heading: math.Pi / 2, Coat: s.Coat}
+	}
+	if way, ok := f.circle.facing(); ok {
+		// Face the way of travel round the circle.
+		f.stopped = 0
+		at := (way - math.Pi/2) / (math.Pi / 4)
+		if math.Abs(math.Remainder(at-float64(f.aim), views)) > viewSlack {
+			f.aim = (int(math.Round(at)) + 2*views) % views
+		}
+	} else if math.Hypot(f.vx, f.vy) > 45*k && (action == Walk || action == Run || action == Grab) {
+		f.stopped = 0
+		// A direction near the line between two sides keeps the one it has.
+		at := (math.Atan2(f.vy, f.vx) - math.Pi/2) / (math.Pi / 4)
+		if math.Abs(math.Remainder(at-float64(f.aim), views)) > viewSlack {
+			f.aim = (int(math.Round(at)) + 2*views) % views
+		}
+	} else if f.stopped += dt; f.stopped > .2 || action == Sleep || action == Roll || dancing(action) {
+		f.aim = 0
+	}
+	off := math.Remainder(float64(f.aim)-f.view, views)
+	f.view = math.Mod(f.view+clamp(off, -viewRate*dt, viewRate*dt)+views, views)
+
+	rate := 1.
+	switch action {
+	case Run:
+		rate = 1.3
+	case Sleep:
+		rate = beatTime / 3.2 // a slow breath
+	case Dance, Disco:
+		rate = 1.25
+	}
+	f.clip = math.Mod(f.clip+dt/beatTime*rate, 1)
+	// Whole steps, so that a picture can be kept while nothing changes.
+	phase := math.Floor(f.clip*96) / 96
+	view := math.Round(f.view)
+	switch action {
+	case Jump, Tap, Reach, Stretch, Groom:
+		phase = math.Floor(clamp(f.elapsed/f.duration, 0, 1)*48) / 48
+	case Look:
+		view += math.Round(1.3 * math.Sin(tau*f.elapsed/f.duration))
+	case Chase, Tumble:
+		view += math.Round(views * smooth(f.elapsed/f.duration))
+	}
+	return Pose{Action: action, Phase: phase, Heading: math.Pi/2 + view*math.Pi/4, Coat: s.Coat, Move: f.move}
+}
+
 func moving(a Action) bool { return a == Run || a == Walk || a == Grab }

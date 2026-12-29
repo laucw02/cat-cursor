@@ -26,7 +26,7 @@ func (mv *mover) apply(in Frame, m Motion, height int) Frame {
 	ix, iy := float64(in.Ink.Min.X+in.Ink.Max.X)/2, float64(in.Ink.Min.Y+in.Ink.Max.Y)/2
 
 	// A full turn is the width passing through its mirror image and back.
-	wide := math.Cos(tau * m.Turn)
+	wide := math.Cos(tau * (m.Turn + .5*smooth(-m.Face)))
 	wide = math.Copysign(math.Max(math.Abs(wide), .08), wide)
 	sx, sy := wide*(1-.6*m.Squash), 1+m.Squash
 	sn, cs := math.Sincos(m.Tilt)
@@ -56,7 +56,8 @@ func (mv *mover) apply(in Frame, m Motion, height int) Frame {
 	unit := h / UnitHeight
 	switch m.Effect {
 	case musicNotes:
-		top := float64(in.Ink.Min.Y) - m.Lift*h
+		// Kept on the canvas: a note reaches this far above its place.
+		top := math.Max(float64(in.Ink.Min.Y)-m.Lift*h, 19*unit)
 		// A pale edge first, so the notes show on a dark desktop.
 		for _, pass := range []struct {
 			grow float64

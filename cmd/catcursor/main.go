@@ -29,6 +29,11 @@ type overlay interface {
 	close()
 }
 
+// A stamper can show a placed picture, which costs far less than a new frame.
+type stamper interface {
+	stamp(cat.Stamp, image.Point) error
+}
+
 type app struct {
 	settings              cat.Settings
 	config                string
@@ -85,21 +90,25 @@ func save(s cat.Settings, path string) error {
 	return os.Rename(f.Name(), path)
 }
 
-// loadSprite looks for frames for the happy cat: in the folder named by
-// CAT_CURSOR_SPRITE, inside a local app bundle, beside the program, then in
-// local/ under the working directory. Without them the cat is drawn.
+// loadSprite looks for pictures for the happy cat: in the folder named by
+// CAT_CURSOR_SPRITE, then a pose set and then clip frames, each inside a local
+// app bundle, beside the program or in local/ under the working directory.
+// Without any the cat is drawn.
 func loadSprite() {
 	dirs := []string{os.Getenv("CAT_CURSOR_SPRITE")}
-	if exe, err := os.Executable(); err == nil {
-		dirs = append(dirs, filepath.Join(filepath.Dir(exe), "..", "Resources", "happy-cat"), filepath.Join(filepath.Dir(exe), "happy-cat"))
+	for _, set := range [][2]string{{"happy-cat-poses", filepath.Join("local", "360", "poses")}, {"happy-cat", filepath.Join("local", "happy-cat")}} {
+		if exe, err := os.Executable(); err == nil {
+			dirs = append(dirs, filepath.Join(filepath.Dir(exe), "..", "Resources", set[0]), filepath.Join(filepath.Dir(exe), set[0]))
+		}
+		dirs = append(dirs, set[1])
 	}
-	for _, dir := range append(dirs, filepath.Join("local", "happy-cat")) {
+	for _, dir := range dirs {
 		if _, err := os.Stat(dir); dir == "" || err != nil {
 			continue
 		}
 		s, err := cat.LoadSprite(dir)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "Drawing the happy cat:", err)
+			fmt.Fprintln(os.Stderr, "Skipping", dir+":", err)
 			continue
 		}
 		cat.UseSprite(s)
@@ -216,8 +225,7 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 	sc := a.follower.Advance(dt, sample, a.settings)
 	if !a.shown || sc != a.lastScene {
 		redraw := !a.shown || sc.Height != a.lastScene.Height || sc.Pose != a.lastScene.Pose
-		fr := a.renderer.Render(sc.Pose, sc.Height)
-		if err := o.paint(fr.Image, fr.Place(sc.Origin, sample.Screen), redraw); err != nil {
+		if err := a.show(o, sc, sample.Screen, redraw); err != nil {
 			return 0, err
 		}
 		a.frames++
@@ -227,8 +235,21 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 	if sc.Pose.Action == cat.Sleep {
 		return 42 * time.Millisecond, nil
 	}
+	if cat.Smooth(sc.Pose.Coat) && !a.settings.Still {
+		return time.Second / 60, nil
+	}
 	if sc.Pose.Action == cat.Idle {
 		return 22 * time.Millisecond, nil
 	}
 	return time.Second / 60, nil
+}
+
+func (a *app) show(o overlay, sc cat.Scene, screen image.Rectangle, redraw bool) error {
+	if st, ok := o.(stamper); ok {
+		if s, ok := a.renderer.Stamp(sc.Pose, sc.Height); ok {
+			return st.stamp(s, sc.Position(s.Frame, screen))
+		}
+	}
+	fr := a.renderer.Render(sc.Pose, sc.Height)
+	return o.paint(fr.Image, sc.Position(fr, screen), redraw)
 }

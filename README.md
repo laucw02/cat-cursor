@@ -42,10 +42,10 @@ Windows builds are unsigned. The Mac app has no Developer ID signature or notari
 ## Try it
 
 - **Move slowly, then flick the mouse.** The cat goes from a walk to a run.
-- **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats.
+- **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats. With [your own pose set](#build-from-source) it faces the way it is going and turns back to you when it stops.
 - **Click or drag.** Left-click for a paw tap, right-click for a stretch, or drag to see both paws hold on. Birds use their beak and wings.
 - **Click two, three or four times.** Two clicks make the cat hop, three make it dance and four start a second dance: it slides from side to side, squashes and stretches and throws confetti.
-- **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster. It comes to rest upright. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
+- **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster, and comes to rest upright. The happy cat with [your own pose set](#build-from-source) stays upright instead: it walks in a circle round the pointer, facing the way it goes, then returns to its place. Near a screen edge the circle may carry it partly off screen. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
 - **Wiggle the pointer from side to side.** Try a gentle wiggle for a purr or a quick shake for a tumble.
 - **Rest the mouse.** After a couple of seconds the cat looks around, washes its face, stretches with a yawn, chases its tail or dances. After seven seconds it curls up for a nap.
 
@@ -107,16 +107,24 @@ go run ./cmd/catcursor --settings
 ```
 
 <details>
-<summary>Play your own frames as the happy cat</summary>
+<summary>Show your own pictures as the happy cat</summary>
 
-The happy cat is drawn by default. If `local/happy-cat` holds a folder of transparent PNG frames at 30 per second, it plays those instead, on every action, more slowly in its sleep and it rolls and dances. Cut them from a green screen video with ffmpeg installed, then build the Mac app with the frames inside.
+The happy cat is drawn by default. It uses your own transparent PNG pictures instead when it finds them: first a pose set, then clip frames.
+
+- **Pose set** in `local/360/poses`: eight views of five poses, named like `2-left-crouch.png`. The views are `0-front`, `1-front-left`, `2-left`, `3-back-left`, `4-back`, `5-back-right`, `6-right` and `7-front-right`; the poses are `open`, `mid`, `closed`, `crouch` and `up`. All share one canvas size, scale and ground line. The cat bounces facing you, turns the way it moves, turns right round when it dances and circles the pointer when you scroll.
+- **Clip frames** in `local/happy-cat`: PNG frames at 30 per second, played on every action. Cut them from a green screen video with ffmpeg installed:
 
 ```sh
 go run ./cmd/sprite clip.mp4
+```
+
+Then build the Mac app with the pictures inside:
+
+```sh
 ./packaging/local-mac.sh
 ```
 
-No frames ship with this project and git ignores `local/`. Use only footage you may use, and do not share a build that contains someone else’s.
+No pictures ship with this project and git ignores `local/`. Use only pictures you may use, and do not share a build that contains someone else’s.
 
 </details>
 

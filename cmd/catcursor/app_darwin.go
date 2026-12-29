@@ -42,7 +42,15 @@ type macOverlay struct {
 	monitor                          objc.ID
 	onScroll                         objc.Block
 	prefs                            *app
+	layer                            objc.ID // shows stamps
+	pictures                         map[*image.RGBA]picture
+	framed                           nsRect
+	stamped                          bool    // the layer is what shows
+	content                          objc.ID // and this is on it
 }
+
+// picture is a bitmap made once and shown many times.
+type picture struct{ rep, cg objc.ID }
 
 func class(name string) objc.ID { return objc.ID(objc.GetClass(name)) }
 
@@ -62,19 +70,28 @@ func alloc(name string) objc.ID                         { return send(class(name
 
 // NSBitmapImageRep allocates its own storage. Nothing in AppKit retains a
 // pointer to the mutable Go surface when the next frame starts.
-func nativeImage(img *image.RGBA, points float64) objc.ID {
+func bitmap(img *image.RGBA) objc.ID {
 	rep := send(alloc("NSBitmapImageRep"),
 		"initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:",
 		uintptr(0), img.Rect.Dx(), img.Rect.Dy(), 8, 4, true, false, str("NSDeviceRGBColorSpace"), img.Stride, 32)
 	if rep == 0 {
 		return 0
 	}
-	defer send(rep, "release")
 	data := objc.Send[*byte](rep, sel("bitmapData"))
 	if data == nil {
+		send(rep, "release")
 		return 0
 	}
 	copy(unsafe.Slice(data, len(img.Pix)), img.Pix)
+	return rep
+}
+
+func nativeImage(img *image.RGBA, points float64) objc.ID {
+	rep := bitmap(img)
+	if rep == 0 {
+		return 0
+	}
+	defer send(rep, "release")
 	size := nsPoint{X: points, Y: points * float64(img.Rect.Dy()) / float64(img.Rect.Dx())}
 	send(rep, "setSize:", size)
 	im := send(alloc("NSImage"), "initWithSize:", size)
@@ -207,8 +224,11 @@ func (a *app) run() error {
 	send(w.panel, "setCollectionBehavior:", 1|16|64|256)
 	w.view = send(alloc("NSImageView"), "initWithFrame:", frame)
 	send(w.view, "setImageScaling:", 1)
+	send(w.view, "setWantsLayer:", true)
 	send(w.panel, "setContentView:", w.view)
 	send(w.view, "release")
+	w.layer = send(class("CALayer"), "layer")
+	send(send(w.view, "layer"), "addSublayer:", w.layer)
 	if err := w.menu(); err != nil {
 		return err
 	}
@@ -281,23 +301,91 @@ func (w *macOverlay) sample() (cat.Sample, bool, error) {
 	return cat.Sample{}, false, nil
 }
 
-func (w *macOverlay) paint(img *image.RGBA, top image.Point, redraw bool) error {
-	n := float64(img.Rect.Dx()) / w.scale
-	frame := nsRect{X: float64(top.X) / w.scale, Y: -float64(top.Y)/w.scale - n, W: n, H: n}
-	if redraw {
-		im := nativeImage(img, n)
-		if im == 0 {
-			return fmt.Errorf("cannot create a cursor bitmap")
-		}
-		send(w.view, "setImage:", im)
-		send(im, "release")
+// canvas is the window for a surface of the given pixels at top.
+func (w *macOverlay) canvas(size, top image.Point) nsRect {
+	width, height := float64(size.X)/w.scale, float64(size.Y)/w.scale
+	return nsRect{X: float64(top.X) / w.scale, Y: -float64(top.Y)/w.scale - height, W: width, H: height}
+}
+
+func (w *macOverlay) move(frame nsRect) {
+	switch {
+	case !w.shown || frame.W != w.framed.W || frame.H != w.framed.H:
+		send(w.panel, "setFrame:display:", frame, true)
+	case frame != w.framed: // only moved, which is much cheaper
+		send(w.panel, "setFrameOrigin:", nsPoint{X: frame.X, Y: frame.Y})
 	}
-	send(w.panel, "setFrame:display:", frame, true)
+	w.framed = frame
 	if !w.shown {
 		send(w.panel, "orderFrontRegardless")
 		w.shown = true
 	}
+}
+
+// layered changes the layer at once, without Core Animation easing it over.
+func layered(change func()) {
+	tx := class("CATransaction")
+	send(tx, "begin")
+	send(tx, "setDisableActions:", true)
+	change()
+	send(tx, "commit")
+}
+
+func (w *macOverlay) paint(img *image.RGBA, top image.Point, redraw bool) error {
+	frame := w.canvas(img.Rect.Size(), top)
+	if redraw {
+		im := nativeImage(img, frame.W)
+		if im == 0 {
+			return fmt.Errorf("cannot create a cursor bitmap")
+		}
+		layered(func() { send(w.layer, "setHidden:", true) })
+		w.stamped = false
+		send(w.view, "setImage:", im)
+		send(im, "release")
+	}
+	w.move(frame)
 	return nil
+}
+
+func (w *macOverlay) stamp(s cat.Stamp, top image.Point) error {
+	p, ok := w.pictures[s.Image]
+	if !ok {
+		// A new size or set of pictures makes all new ones; drop the old.
+		if len(w.pictures) >= 64 {
+			w.forget()
+		}
+		if p.rep = bitmap(s.Image); p.rep == 0 {
+			return fmt.Errorf("cannot create a cursor bitmap")
+		}
+		p.cg = send(p.rep, "CGImage")
+		if w.pictures == nil {
+			w.pictures = map[*image.RGBA]picture{}
+		}
+		w.pictures[s.Image] = p
+	}
+	frame := w.canvas(s.Frame.Image.Rect.Size(), top)
+	w.move(frame)
+	if !w.stamped {
+		send(w.view, "setImage:", objc.ID(0))
+	}
+	layered(func() {
+		if !w.stamped {
+			send(w.layer, "setHidden:", false)
+		}
+		if !w.stamped || w.content != p.cg {
+			send(w.layer, "setContents:", p.cg)
+			w.stamped, w.content = true, p.cg
+		}
+		send(w.layer, "setFrame:", nsRect{X: s.X / w.scale, Y: frame.H - (s.Y+s.H)/w.scale, W: s.W / w.scale, H: s.H / w.scale})
+	})
+	return nil
+}
+
+func (w *macOverlay) forget() {
+	for _, p := range w.pictures {
+		send(p.rep, "release")
+	}
+	clear(w.pictures)
+	w.content = 0
 }
 func (w *macOverlay) hide() { send(w.panel, "orderOut:", objc.ID(0)); w.shown = false }
 func (w *macOverlay) close() {
@@ -311,6 +399,7 @@ func (w *macOverlay) close() {
 		send(send(class("NSStatusBar"), "systemStatusBar"), "removeStatusItem:", w.status)
 		send(w.status, "release")
 	}
+	w.forget()
 	send(w.target, "release")
 	send(w.panel, "close")
 	send(w.panel, "release")
