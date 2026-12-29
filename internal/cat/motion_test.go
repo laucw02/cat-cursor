@@ -43,7 +43,7 @@ func TestRoller(t *testing.T) {
 	}
 }
 
-// Four clicks, then every other move, for drawn and framed companions.
+// Three clicks, then every other move, for drawn and framed companions.
 func TestMoves(t *testing.T) {
 	defer UseSprite(nil)
 	framed, stills := fakeSprite(t), fakePoses(t)
@@ -84,8 +84,8 @@ func TestMoves(t *testing.T) {
 			t.Fatalf("three clicks gave %d", a)
 		}
 		click(1)
-		if a := step().Pose.Action; a != Disco {
-			t.Fatalf("four clicks gave %d", a)
+		if sc := step(); sc.Pose.Action != Dance || f.elapsed < .2 {
+			t.Fatalf("a fourth click restarted or ended the dance: %d after %v", sc.Pose.Action, f.elapsed)
 		}
 		click(2)
 		for range 500 {
@@ -111,7 +111,7 @@ func TestMoves(t *testing.T) {
 		}
 		settings.Still = true
 		m.Scroll = 8
-		click(4)
+		click(3)
 		if sc := step(); sc.Pose.Action != Idle || sc.Pose.Move != (Motion{}) {
 			t.Fatalf("reduced motion moved: %+v", sc.Pose)
 		}

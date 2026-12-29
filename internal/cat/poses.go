@@ -208,8 +208,8 @@ func (r *Renderer) Stamp(p Pose, height int) (Stamp, bool) {
 		return Stamp{}, false
 	}
 	m := p.Move
-	p.Heading += (m.Turn - .25*m.Face) * tau
-	m.Turn, m.Face = 0, 0
+	p.Heading += m.Turn * tau
+	m.Turn = 0
 	if m != (Motion{}) {
 		return Stamp{}, false
 	}

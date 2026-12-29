@@ -26,7 +26,7 @@ func (mv *mover) apply(in Frame, m Motion, height int) Frame {
 	ix, iy := float64(in.Ink.Min.X+in.Ink.Max.X)/2, float64(in.Ink.Min.Y+in.Ink.Max.Y)/2
 
 	// A full turn is the width passing through its mirror image and back.
-	wide := math.Cos(tau * (m.Turn + .5*smooth(-m.Face)))
+	wide := math.Cos(tau * m.Turn)
 	wide = math.Copysign(math.Max(math.Abs(wide), .08), wide)
 	sx, sy := wide*(1-.6*m.Squash), 1+m.Squash
 	sn, cs := math.Sincos(m.Tilt)
@@ -67,8 +67,6 @@ func (mv *mover) apply(in Frame, m Motion, height int) Frame {
 				dot(mv.img, ox+dx*unit, top+dy*unit, r*unit+pass.grow*unit, pass.ink)
 			})
 		}
-	case confetti:
-		throwConfetti(mv.img, m.Beat, ox, oy, h)
 	}
 	return Frame{Image: mv.img, Origin: in.Origin, Ink: in.Ink}
 }
@@ -118,32 +116,6 @@ func warp(dst, src *image.RGBA, a f64.Aff3, part image.Rectangle) {
 			}
 		}
 	}
-}
-
-var confettiInks = [...]color.RGBA{
-	{240, 70, 90, 255}, {250, 190, 40, 255}, {60, 190, 110, 255}, {60, 140, 240, 255}, {180, 90, 220, 255},
-}
-
-// throwConfetti drops coloured flecks past both sides of the dancer.
-func throwConfetti(img *image.RGBA, u, x, ground, h float64) {
-	shown := smooth(u*10) * (1 - smooth(u*10-9))
-	for i := range 22 {
-		n := float64(i)
-		fall := math.Mod(u*3+scatter(n), 1)
-		px := x + (scatter(n+40)-.5)*1.3*h + math.Sin(fall*tau+n)*.04*h
-		py := ground - (1.25-1.2*fall)*h
-		r := .028 * h * shown * (1 - smooth(fall*5-4))
-		if r < .5 {
-			continue
-		}
-		dot(img, px, py, r, confettiInks[i%len(confettiInks)])
-	}
-}
-
-// scatter is a fixed, evenly spread number from 0 to 1 for each n.
-func scatter(n float64) float64 {
-	v := math.Sin(n*12.9898) * 43758.5453
-	return v - math.Floor(v)
 }
 
 // dot draws a disc with a soft edge.

@@ -36,11 +36,11 @@ func (r *Renderer) Render(p Pose, height int) Frame {
 	p.Move = Motion{}
 	// A pose set can really turn round; flat pictures can only flip.
 	if Smooth(p.Coat) {
-		p.Heading += (m.Turn - .25*m.Face) * tau
-		m.Turn, m.Face = 0, 0
+		p.Heading += m.Turn * tau
+		m.Turn = 0
 	}
 	// The drawings have no pose of their own for these: they stand and move.
-	if (p.Action == Roll || p.Action == Disco) && spriteFor(p.Coat) == nil {
+	if p.Action == Roll && spriteFor(p.Coat) == nil {
 		p.Action, p.Phase = Idle, 0
 	}
 	f := r.still(p, height)

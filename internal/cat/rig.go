@@ -27,9 +27,8 @@ const (
 	Chase
 	Jump
 	Dance
-	// The last two move the whole companion through Pose.Move.
+	// Roll moves the whole companion through Pose.Move.
 	Roll
-	Disco
 )
 
 type Coat uint8

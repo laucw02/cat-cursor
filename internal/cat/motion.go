@@ -10,7 +10,6 @@ type Motion struct {
 	Curl        float64 // how far it has drawn in to roll, 0 to 1
 	Tilt        float64 // radians about the feet, clockwise
 	Turn        float64 // about the upright axis, the head going left first
-	Face        float64 // looking sideways, -1 left to 1 right
 	Shift, Lift float64 // right and up
 	Squash      float64 // above zero is taller and thinner
 	Effect      uint8
@@ -20,7 +19,6 @@ type Motion struct {
 const (
 	noEffect uint8 = iota
 	musicNotes
-	confetti
 )
 
 // The dance of three clicks: sway and hop on the spot, spin once half way
@@ -30,20 +28,6 @@ func swayDance(u float64) Motion {
 	beat := math.Sin(u * tau * 4)
 	return Motion{Tilt: .24 * beat * ease, Turn: smooth((u - .34) / .34), Lift: .115 * math.Abs(beat) * ease,
 		Effect: musicNotes, Beat: u}
-}
-
-// The dance of four clicks: slide from side to side, facing the way it goes,
-// stretch and squash twice a beat and throw confetti.
-func discoDance(u float64) Motion {
-	ease := smooth(u*8) * (1 - smooth(u*8-7))
-	slide := u * tau * 3
-	pump := math.Sin(u * tau * 12)
-	return Motion{
-		Shift: .22 * math.Sin(slide) * ease, Tilt: -.10 * math.Sin(slide) * ease,
-		Face:   clamp(math.Cos(slide)*2, -1, 1) * ease,
-		Squash: .16 * pump * ease, Lift: .06 * math.Max(0, pump) * ease,
-		Effect: confetti, Beat: u,
-	}
 }
 
 // blendMotion goes from a to b as t runs from 0 to 1, so that one move can cut
@@ -56,7 +40,7 @@ func blendMotion(a, b Motion, t float64) Motion {
 	turn := func(x, y float64) float64 { return x + math.Remainder(y-x, 1)*t }
 	return Motion{
 		Roll: turn(a.Roll, b.Roll), Curl: mix(a.Curl, b.Curl, t), Tilt: mix(a.Tilt, b.Tilt, t),
-		Turn: turn(a.Turn, b.Turn), Face: mix(a.Face, b.Face, t), Shift: mix(a.Shift, b.Shift, t), Lift: mix(a.Lift, b.Lift, t),
+		Turn: turn(a.Turn, b.Turn), Shift: mix(a.Shift, b.Shift, t), Lift: mix(a.Lift, b.Lift, t),
 		Squash: mix(a.Squash, b.Squash, t), Effect: b.Effect, Beat: b.Beat,
 	}
 }

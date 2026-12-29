@@ -44,7 +44,7 @@ Windows builds are unsigned. The Mac app has no Developer ID signature or notari
 - **Move slowly, then flick the mouse.** The cat goes from a walk to a run.
 - **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats. With [your own pose set](#build-from-source) it faces the way it is going and turns back to you when it stops.
 - **Click or drag.** Left-click for a paw tap, right-click for a stretch, or drag to see both paws hold on. Birds use their beak and wings.
-- **Click two, three or four times.** Two clicks make the cat hop, three make it dance and four start a second dance: it slides from side to side, squashes and stretches and throws confetti.
+- **Double-click or triple-click.** Two clicks make the cat hop, three make it dance.
 - **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster, and comes to rest upright. The happy cat with [your own pose set](#build-from-source) stays upright instead: it walks in a circle round the pointer, facing the way it goes, then returns to its place. Near a screen edge the circle may carry it partly off screen. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
 - **Wiggle the pointer from side to side.** Try a gentle wiggle for a purr or a quick shake for a tumble.
 - **Rest the mouse.** After a couple of seconds the cat looks around, washes its face, stretches with a yawn, chases its tail or dances. After seven seconds it curls up for a nap.
