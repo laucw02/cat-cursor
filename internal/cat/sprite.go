@@ -73,7 +73,7 @@ func LoadSprite(dir string) (*Sprite, error) {
 		return nil, errors.New("no frames in " + dir)
 	}
 	slices.Sort(paths)
-	var full []*image.RGBA
+	var cuts []*image.RGBA // trimmed as they are read, to save memory
 	var inks []image.Rectangle
 	var bottoms, middles, heights []int
 	for _, p := range paths {
@@ -92,20 +92,19 @@ func LoadSprite(dir string) (*Sprite, error) {
 		if r.Empty() {
 			return nil, errors.New("empty frame " + p)
 		}
-		full, inks = append(full, img), append(inks, r)
+		cut := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+		draw.Draw(cut, cut.Rect, img, r.Min, draw.Src)
+		cuts, inks = append(cuts, cut), append(inks, r)
 		bottoms = append(bottoms, r.Max.Y)
 		middles = append(middles, (r.Min.X+r.Max.X)/2)
 		heights = append(heights, r.Dy())
 	}
 	s := &Sprite{}
-	for i, img := range full {
+	for i, cut := range cuts {
 		// Follow the ground and the middle over about a second. That removes
 		// the slow drift of a hand-held camera and keeps every bounce.
 		ground := image.Pt(trend(middles, i, 18, .5), trend(bottoms, i, 18, .85))
-		r := inks[i]
-		cut := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
-		draw.Draw(cut, cut.Rect, img, r.Min, draw.Src)
-		at := r.Min.Sub(ground)
+		at := inks[i].Min.Sub(ground)
 		s.frames = append(s.frames, spriteImage{cut, at})
 		s.box = s.box.Union(cut.Rect.Add(at))
 		if heights[i] > heights[s.rest] {
