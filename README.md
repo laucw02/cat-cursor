@@ -118,7 +118,9 @@ The happy cat is drawn by default. It uses your own transparent PNG pictures ins
 go run ./cmd/sprite clip.mp4
 ```
 
-Then build the Mac app with the pictures inside:
+With clip frames present, three clicks play the clip through once at its own speed, even over a pose set. On a Mac it can have music: put a file you may use at `local/music/dance.m4a` (`.mp3`, `.wav`, `.aac` or `.mp4` also work). If the sound does not begin where the frames do, `local/music/sync.json` places the clip in it: a moment `t` of the clip sounds `speed*t + offset` seconds into the file, as `{"offset": 1.5, "speed": 1}`. The **Music** menu item turns it off. It plays at a moderate volume through the current output, and no other move makes sound.
+
+Then build the Mac app with them inside:
 
 ```sh
 ./packaging/local-mac.sh

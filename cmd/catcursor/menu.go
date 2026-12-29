@@ -16,6 +16,7 @@ const (
 	reset          = 4
 	quit           = 5
 	settingsWindow = 6
+	music          = 7
 	sizeFirst      = 20
 	gapFirst       = 30
 	speedFirst     = 40
@@ -59,7 +60,7 @@ func (a *app) pauseTitle() string {
 }
 
 func (a *app) options() []option {
-	return []option{{nap, "Sleep when idle", !a.settings.NoSleep}, {still, "Reduce motion", a.settings.Still}}
+	return []option{{nap, "Sleep when idle", !a.settings.NoSleep}, {still, "Reduce motion", a.settings.Still}, {music, "Music", !a.settings.Muted}}
 }
 
 func (a *app) choose(id int) bool {
@@ -77,6 +78,8 @@ func (a *app) choose(id int) bool {
 		s.NoSleep = !s.NoSleep
 	case id == still:
 		s.Still = !s.Still
+	case id == music:
+		s.Muted = !s.Muted
 	case id == reset:
 		*s = cat.Defaults()
 	case id >= coatFirst && id < coatFirst+cat.Coats:

@@ -12,6 +12,7 @@ type Settings struct {
 	Coat             Coat
 	Size, Gap, Speed int
 	NoSleep, Still   bool
+	Muted            bool // no music with the dance
 }
 
 func Defaults() Settings { return Settings{Coat: HappyCat, Size: 56, Gap: 8, Speed: 64} }
@@ -37,6 +38,10 @@ type Sample struct {
 	// Scroll is how far the page was scrolled since the last sample, in
 	// desktop points, down the page positive.
 	Scroll float64
+	// While Heard, Played is the time the music of the dance has reached, in
+	// seconds from the start of the performance. It then drives the dance.
+	Played float64
+	Heard  bool
 }
 
 type Scene struct {
@@ -44,6 +49,9 @@ type Scene struct {
 	Origin image.Point
 	Height int
 	Free   bool // may pass the edge of the screen, so as to stay round the pointer
+	// Song counts the dances started by three clicks, and is zero except while
+	// one is on. Music belongs to these dances alone.
+	Song int
 }
 
 // Position is the top left of the frame of a scene on the desktop.
@@ -86,6 +94,8 @@ type Follower struct {
 	slow                            float64 // how much longer this companion dances
 	roll                            roller
 	circle                          orbit
+	songs                           int  // dances started by three clicks
+	singing                         bool // and one of them is on
 	move, from                      Motion
 	moveOf                          Action  // which move made it
 	blend                           float64 // seconds since another took over
@@ -184,7 +194,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		if left {
 			angle = math.Pi - angle
 		}
-		*f = Follower{ready: true, left: left, previous: m, x: x, y: y, aimX: x, aimY: y, heading: angle, want: angle, pressed: m.Pointer, tapped: 1, rest: firstRest, turn: f.turn, clip: f.clip, view: f.view, aim: f.aim}
+		*f = Follower{ready: true, left: left, previous: m, x: x, y: y, aimX: x, aimY: y, heading: angle, want: angle, pressed: m.Pointer, tapped: 1, rest: firstRest, turn: f.turn, clip: f.clip, view: f.view, aim: f.aim, songs: f.songs}
 	}
 	dt = clamp(dt, .001, .12)
 	dx, dy := float64(m.Pointer.X-f.previous.Pointer.X), float64(m.Pointer.Y-f.previous.Pointer.Y)
@@ -200,17 +210,25 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	f.idle += dt
 	f.elapsed += dt
 	f.tapped += dt
+	f.singing = f.singing && !s.Still && f.gesture == Dance && f.elapsed < f.duration
+	// A performance with a clip is left to play: only three more clicks, Pause
+	// or Reduce motion interrupt it.
+	held := f.singing && performance != nil && s.Coat == HappyCat
+	if held && m.Heard {
+		f.elapsed = math.Max(0, m.Played)
+		held = f.elapsed < f.duration
+	}
 	if distance > 0 || m.Buttons != 0 || down != 0 {
 		if f.act == Sleep && distance < 8*k {
 			f.gestureFor(Wake, .53)
 		}
 		// The small slip of a hand after a triple-click does not end a dance.
-		if fidget(f.gesture) && (f.gesture != Dance || distance > 2*scale) {
+		if !held && fidget(f.gesture) && (f.gesture != Dance || distance > 2*scale) {
 			f.duration = 0
 		}
 		f.idle, f.rest = 0, firstRest
 	}
-	if m.Buttons == 0 {
+	if m.Buttons == 0 && !held {
 		f.shake(dx, dt, k)
 	} else {
 		f.flips = 0
@@ -226,10 +244,17 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 			f.pressed = m.Pointer
 			f.drag = false
 		}
-		if down&Secondary != 0 {
-			f.gestureFor(Reach, .4)
-		} else if down&Primary != 0 && f.taps == 3 {
+		if down&Primary != 0 && f.taps == 3 && !s.Still {
 			f.gestureFor(Dance, danceTime)
+			if performance != nil && s.Coat == HappyCat {
+				f.duration = performance.length()
+			}
+			f.songs++
+			f.singing = true
+			held = performance != nil && s.Coat == HappyCat
+		} else if held {
+		} else if down&Secondary != 0 {
+			f.gestureFor(Reach, .4)
 		} else if down&Primary != 0 && f.taps > 3 {
 			// More of the same quick run adds nothing.
 		} else if down&Primary != 0 && f.taps == 2 {
@@ -245,7 +270,13 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		f.drag = false
 	} else if math.Hypot(float64(m.Pointer.X-f.pressed.X), float64(m.Pointer.Y-f.pressed.Y)) > 3*scale {
 		f.drag = true
-		f.duration = 0
+		if !held {
+			f.duration = 0
+		}
+	}
+	if held {
+		f.idle, f.rest = 0, firstRest
+		m.Scroll = 0
 	}
 	if f.gesture == Wake && f.speed > 220*scale {
 		f.duration = 0
@@ -339,6 +370,8 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	}
 	switch {
 	case s.Still:
+	case held:
+		action = Dance
 	case f.drag:
 		action, cycles = Grab, clamp(f.speed/(125*k), .36, 3.5)
 	case f.roll.rolling() || f.circle.turning():
@@ -359,6 +392,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	// The move of this step, eased over from whatever came before it.
 	var target Motion
 	switch {
+	case held: // the clip is the whole of it
 	case action == Roll && !circles:
 		target = f.roll.motion()
 	case action == Dance && spriteFor(s.Coat) != nil: // the drawings dance by themselves
@@ -373,14 +407,28 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	}
 	f.blend += dt
 	f.move = blendMotion(f.from, target, f.blend/blendTime)
+	if held {
+		f.move, f.from = Motion{}, Motion{}
+	}
 	if s.Still {
 		f.move, f.from = Motion{}, Motion{}
+	}
+	song := 0
+	if f.singing && action == Dance {
+		song = f.songs
+	}
+	if held {
+		sp := performance
+		pose := Pose{Action: Dance, Phase: (float64(sp.frameAt(f.elapsed)) + .5) / float64(len(sp.frames)), Coat: s.Coat, Perform: true}
+		gap := float64(s.Gap) * scale
+		f.circle = orbit{}
+		return Scene{Pose: pose, Origin: sp.origin(f.x, f.y, f.heading, m.Screen, height, gap), Height: height, Song: song}
 	}
 	if sp := spriteFor(s.Coat); sp != nil && sp.views {
 		gap := float64(s.Gap) * scale
 		origin, free := f.place(dt, sp, m, height, gap)
 		pose := f.turnaround(dt, k, action, s)
-		return Scene{pose, origin, height, free}
+		return Scene{pose, origin, height, free, song}
 	} else if sp != nil {
 		// The clip plays on through every action, always facing the viewer.
 		// Sleep only slows it down.
@@ -400,7 +448,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 			i = sp.rest
 		}
 		pose := Pose{Action: shown, Phase: (float64(i) + .5) / float64(n), Coat: s.Coat, Move: f.move}
-		return Scene{pose, sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale), height, false}
+		return Scene{pose, sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale), height, false, song}
 	}
 	f.phase = math.Mod(f.phase+dt*cycles, 1)
 	phase := f.phase
@@ -438,7 +486,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		reach += k * math.Pow(-sn, 3) * (55 + build.Above)
 	}
 	origin := image.Pt(int(math.Round(f.x-cs*reach)), int(math.Round(f.y-sn*reach*Pitch+vertical)))
-	return Scene{pose, origin, height, false}
+	return Scene{pose, origin, height, false, song}
 }
 
 const (

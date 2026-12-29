@@ -35,6 +35,9 @@ type stamper interface {
 }
 
 type app struct {
+	music                 player
+	song                  int    // the dance the music was started for
+	timing                timing // of the music against the performance
 	settings              cat.Settings
 	config                string
 	paused, smoke, noTray bool
@@ -93,27 +96,81 @@ func save(s cat.Settings, path string) error {
 // loadSprite looks for pictures for the happy cat: in the folder named by
 // CAT_CURSOR_SPRITE, then a pose set and then clip frames, each inside a local
 // app bundle, beside the program or in local/ under the working directory.
-// Without any the cat is drawn.
+// Without any the cat is drawn. Clip frames, when there are some, are also
+// what the cat dances through after three clicks.
 func loadSprite() {
-	dirs := []string{os.Getenv("CAT_CURSOR_SPRITE")}
-	for _, set := range [][2]string{{"happy-cat-poses", filepath.Join("local", "360", "poses")}, {"happy-cat", filepath.Join("local", "happy-cat")}} {
-		if exe, err := os.Executable(); err == nil {
-			dirs = append(dirs, filepath.Join(filepath.Dir(exe), "..", "Resources", set[0]), filepath.Join(filepath.Dir(exe), set[0]))
+	var clip *cat.Sprite
+	for _, dir := range places("happy-cat", filepath.Join("local", "happy-cat")) {
+		if s := read(dir); s != nil {
+			clip = s
+			break
 		}
-		dirs = append(dirs, set[1])
 	}
+	cat.UsePerformance(clip)
+	dirs := append([]string{os.Getenv("CAT_CURSOR_SPRITE")}, places("happy-cat-poses", filepath.Join("local", "360", "poses"))...)
 	for _, dir := range dirs {
-		if _, err := os.Stat(dir); dir == "" || err != nil {
-			continue
+		if s := read(dir); s != nil {
+			cat.UseSprite(s)
+			return
 		}
-		s, err := cat.LoadSprite(dir)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "Skipping", dir+":", err)
-			continue
-		}
-		cat.UseSprite(s)
-		return
 	}
+	cat.UseSprite(clip)
+}
+
+// places lists where something called name in a bundle may be.
+func places(name, local string) []string {
+	var dirs []string
+	if exe, err := os.Executable(); err == nil {
+		dirs = []string{filepath.Join(filepath.Dir(exe), "..", "Resources", name), filepath.Join(filepath.Dir(exe), name)}
+	}
+	return append(dirs, local)
+}
+
+func read(dir string) *cat.Sprite {
+	if _, err := os.Stat(dir); dir == "" || err != nil {
+		return nil
+	}
+	s, err := cat.LoadSprite(dir)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Skipping", dir+":", err)
+		return nil
+	}
+	return s
+}
+
+// timing places a performance in its music, as read from sync.json beside it:
+// a moment t of the clip sounds speed*t + offset seconds into the file.
+type timing struct {
+	Offset float64 `json:"offset"`
+	Speed  float64 `json:"speed"`
+}
+
+// performance is the moment of the clip that goes with a moment of the file.
+func (t timing) performance(at float64) float64 {
+	if t.Speed <= 0 {
+		t.Speed = 1
+	}
+	return (at - t.Offset) / t.Speed
+}
+
+// findMusic returns the file to play with the dance, or "", and its timing.
+func findMusic() (path string, sync timing) {
+	for _, dir := range places("music", filepath.Join("local", "music")) {
+		for _, ext := range []string{".m4a", ".mp3", ".wav", ".aac", ".mp4"} {
+			file := filepath.Join(dir, "dance"+ext)
+			if _, err := os.Stat(file); err != nil {
+				continue
+			}
+			if data, err := os.ReadFile(filepath.Join(dir, "sync.json")); err == nil {
+				if err := json.Unmarshal(data, &sync); err != nil {
+					fmt.Fprintln(os.Stderr, "Ignoring sync.json:", err)
+					sync = timing{}
+				}
+			}
+			return file, sync
+		}
+	}
+	return "", sync
 }
 
 func main() {
@@ -210,6 +267,7 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 		return 0, err
 	}
 	if !visible || a.paused {
+		a.hush()
 		if a.shown {
 			o.hide()
 			a.shown = false
@@ -222,7 +280,13 @@ func (a *app) tick(o overlay, now time.Time) (time.Duration, error) {
 	}
 	dt := now.Sub(a.last).Seconds()
 	a.last = now
+	if a.song != 0 && a.music != nil {
+		if at, ok := a.music.position(); ok {
+			sample.Played, sample.Heard = a.timing.performance(at), true
+		}
+	}
 	sc := a.follower.Advance(dt, sample, a.settings)
+	a.conduct(sc)
 	if !a.shown || sc != a.lastScene {
 		redraw := !a.shown || sc.Height != a.lastScene.Height || sc.Pose != a.lastScene.Pose
 		if err := a.show(o, sc, sample.Screen, redraw); err != nil {
@@ -252,4 +316,29 @@ func (a *app) show(o overlay, sc cat.Scene, screen image.Rectangle, redraw bool)
 	}
 	fr := a.renderer.Render(sc.Pose, sc.Height)
 	return o.paint(fr.Image, sc.Position(fr, screen), redraw)
+}
+
+// A player sounds the music of the dance.
+type player interface {
+	start()
+	stop() // fading out briefly
+	position() (seconds float64, playing bool)
+}
+
+// conduct starts and stops the music so that it goes with the dance.
+func (a *app) conduct(sc cat.Scene) {
+	switch {
+	case sc.Song == 0 || a.settings.Muted || a.settings.Still:
+		a.hush()
+	case sc.Song != a.song && a.music != nil:
+		a.song = sc.Song
+		a.music.start()
+	}
+}
+
+func (a *app) hush() {
+	if a.song != 0 && a.music != nil {
+		a.music.stop()
+	}
+	a.song = 0
 }

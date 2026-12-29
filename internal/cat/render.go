@@ -28,10 +28,14 @@ type Renderer struct {
 	valid                       bool
 	animals                     zoo.Renderer
 	sprites                     spriteCache
+	performed                   spriteCache
 	mover                       mover
 }
 
 func (r *Renderer) Render(p Pose, height int) Frame {
+	if p.Perform && performance != nil {
+		return r.performed.render(performance, p, height)
+	}
 	m := p.Move
 	p.Move = Motion{}
 	// A pose set can really turn round; flat pictures can only flip.

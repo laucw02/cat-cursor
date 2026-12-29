@@ -42,6 +42,21 @@ func Smooth(c Coat) bool { s := spriteFor(c); return s != nil && s.views }
 
 var sprite *Sprite
 
+// performance is the clip the happy cat dances through after three clicks, at
+// its own speed. Nil leaves the usual dance.
+var performance *Sprite
+
+// UsePerformance sets the clip for that dance. Call before drawing.
+func UsePerformance(s *Sprite) { performance = s }
+
+// length is how long a clip runs, in seconds.
+func (s *Sprite) length() float64 { return float64(len(s.frames)) / spriteFPS }
+
+// frameAt is the frame of a clip to show a number of seconds into it.
+func (s *Sprite) frameAt(seconds float64) int {
+	return min(max(int(seconds*spriteFPS), 0), len(s.frames)-1)
+}
+
 // UseSprite replaces the drawn happy cat. Nil restores it. Call before drawing.
 func UseSprite(s *Sprite) { sprite = s }
 

@@ -204,7 +204,7 @@ type Stamp struct {
 // a pose set that is neither rolling nor dancing on the flat.
 func (r *Renderer) Stamp(p Pose, height int) (Stamp, bool) {
 	s := spriteFor(p.Coat)
-	if s == nil || !s.views {
+	if s == nil || !s.views || p.Perform {
 		return Stamp{}, false
 	}
 	m := p.Move

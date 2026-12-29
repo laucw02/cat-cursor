@@ -13,7 +13,7 @@ import (
 
 func TestMenuSavesPreferences(t *testing.T) {
 	a := app{settings: cat.Defaults(), config: filepath.Join(t.TempDir(), "prefs", "preferences.json")}
-	for _, item := range []int{coatFirst + 1, sizeFirst + 3, gapFirst, speedFirst + 2, nap, still, toggle} {
+	for _, item := range []int{coatFirst + 1, sizeFirst + 3, gapFirst, speedFirst + 2, nap, still, music, toggle} {
 		if a.choose(item) {
 			t.Error("early exit")
 		}
@@ -26,7 +26,7 @@ func TestMenuSavesPreferences(t *testing.T) {
 	if err = json.Unmarshal(data, &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved != a.settings || saved.Coat != cat.Ginger || saved.Size != 104 || saved.Gap != 1 || saved.Speed != 100 || !saved.NoSleep || !saved.Still || !a.paused {
+	if saved != a.settings || saved.Coat != cat.Ginger || saved.Size != 104 || saved.Gap != 1 || saved.Speed != 100 || !saved.NoSleep || !saved.Still || !saved.Muted || !a.paused {
 		t.Error("menu did not round trip")
 	}
 	a.choose(reset)
@@ -37,7 +37,7 @@ func TestMenuSavesPreferences(t *testing.T) {
 
 func TestMenuListsEveryAnimal(t *testing.T) {
 	a := app{settings: cat.Defaults(), config: ""}
-	used := map[int]bool{toggle: true, nap: true, still: true, reset: true, quit: true, settingsWindow: true}
+	used := map[int]bool{music: true, toggle: true, nap: true, still: true, reset: true, quit: true, settingsWindow: true}
 	for _, g := range a.groups() {
 		for i := range g.labels {
 			if used[g.base+i] {
@@ -109,5 +109,37 @@ func TestScrollDistance(t *testing.T) {
 		if got := scrollDistance(c.delta, c.precise); got != c.want {
 			t.Errorf("%v %v gave %v, want %v", c.delta, c.precise, got, c.want)
 		}
+	}
+}
+
+func TestMusicTiming(t *testing.T) {
+	if got := (timing{}).performance(2); got != 2 {
+		t.Error("no sync file gave", got)
+	}
+	if got := (timing{Offset: .5, Speed: 2}).performance(4.5); got != 2 {
+		t.Error("gave", got)
+	}
+}
+
+type deck struct{ starts, stops int }
+
+func (d *deck) start()                    { d.starts++ }
+func (d *deck) stop()                     { d.stops++ }
+func (d *deck) position() (float64, bool) { return 0, false }
+
+func TestMusicGoesWithTheDance(t *testing.T) {
+	d := &deck{}
+	a := app{settings: cat.Defaults(), music: d}
+	for _, song := range []int{0, 1, 1, 0, 2} {
+		a.conduct(cat.Scene{Song: song})
+	}
+	if d.starts != 2 || d.stops != 1 {
+		t.Errorf("%d starts and %d stops", d.starts, d.stops)
+	}
+	a.settings.Muted = true
+	a.conduct(cat.Scene{Song: 2})
+	a.conduct(cat.Scene{Song: 3})
+	if d.starts != 2 || d.stops != 2 {
+		t.Errorf("muted: %d starts and %d stops", d.starts, d.stops)
 	}
 }

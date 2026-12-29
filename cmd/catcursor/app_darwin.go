@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"os"
 	"runtime"
 	"structs"
 	"time"
@@ -233,6 +234,15 @@ func (a *app) run() error {
 		return err
 	}
 	a.refresh = w.updateMenu
+	if file, sync := findMusic(); file != "" {
+		// A file that begins before the clip is played from the clip's start.
+		if p, err := newPlayer(file, max(0, sync.Offset)); err != nil {
+			fmt.Fprintln(os.Stderr, "Dancing in silence:", err)
+		} else {
+			a.music, a.timing = p, sync
+			defer p.close()
+		}
+	}
 	w.watchScroll()
 
 	// Drive AppKit on its main thread. Each frame gets a short-lived pool.

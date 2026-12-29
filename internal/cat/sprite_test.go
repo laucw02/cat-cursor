@@ -287,3 +287,61 @@ func TestTempo(t *testing.T) {
 		}
 	}
 }
+
+// Three clicks play the clip through at its own speed, even over a pose set.
+func TestPerformance(t *testing.T) {
+	stills := fakePoses(t)
+	clip := fakeSprite(t)
+	UseSprite(stills)
+	UsePerformance(clip)
+	defer UseSprite(nil)
+	defer UsePerformance(nil)
+	var f Follower
+	var r Renderer
+	s := Defaults()
+	m := middle()
+	f.Advance(dt, m, s)
+	click := func(n int) (sc Scene) {
+		for range n {
+			m.Buttons = Primary
+			f.Advance(dt, m, s)
+			m.Buttons = 0
+			sc = f.Advance(dt, m, s)
+		}
+		return sc
+	}
+	sc := click(3)
+	if !sc.Pose.Perform || sc.Song != 1 || sc.Pose.Move != (Motion{}) || r.Render(sc.Pose, sc.Height).Ink.Empty() {
+		t.Fatalf("no performance: %+v", sc)
+	}
+	// Moving, scrolling and more clicks leave it playing.
+	m.Pointer = m.Pointer.Add(image.Pt(200, 50))
+	m.Scroll = 30
+	f.Advance(dt, m, s)
+	m.Scroll = 0
+	before := f.elapsed
+	if sc = click(2); !sc.Pose.Perform || sc.Song != 1 || f.elapsed <= before {
+		t.Fatalf("interrupted: %+v", sc)
+	}
+	// The music's clock drives it.
+	m.Played, m.Heard = 1.5, true
+	sc = f.Advance(dt, m, s)
+	if want := (45.5) / float64(len(clip.frames)); sc.Pose.Phase != want {
+		t.Errorf("frame at %v, want %v", sc.Pose.Phase, want)
+	}
+	m.Heard = false
+	for range int(clip.length()/dt) + 5 {
+		sc = f.Advance(dt, m, s)
+	}
+	if sc.Pose.Perform || sc.Song != 0 {
+		t.Fatalf("still performing: %+v", sc)
+	}
+	f.tapped = 1
+	if sc = click(3); sc.Song != 2 {
+		t.Errorf("a fresh triple click gave song %d", sc.Song)
+	}
+	s.Still = true
+	if sc = f.Advance(dt, m, s); sc.Song != 0 || sc.Pose.Perform {
+		t.Error("reduced motion performed")
+	}
+}
