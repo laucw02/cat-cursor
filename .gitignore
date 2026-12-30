@@ -8,4 +8,7 @@ cmd/catcursor/icon_windows_*.syso
 __pycache__/
 *.log
 .DS_Store
-local/
+# local/ is private, but for the happy cat's frames and music (see README.md).
+local/*
+!local/happy-cat/
+!local/music/

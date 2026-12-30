@@ -16,9 +16,9 @@ import (
 	"golang.org/x/image/math/f64"
 )
 
-// The happy cat can be shown with transparent pictures the user supplies, in
-// place of the drawn kitten: a folder of clip frames in name order (cmd/sprite),
-// none of which ship with this project. It always faces the viewer. A stretch
+// The happy cat can be shown with transparent pictures in place of the drawn
+// kitten: a folder of clip frames in name order (cmd/sprite), such as
+// local/happy-cat. It always faces the viewer. A stretch
 // of the clip is its bounce, which never stops, and the whole clip is the dance
 // of Option and three clicks.
 

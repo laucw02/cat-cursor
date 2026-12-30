@@ -1,6 +1,6 @@
-// Command sprite cuts an animation out of a green screen video for the local
-// Happy cat. It needs ffmpeg. The source and the frames it writes belong to
-// whoever made the clip: keep them in local/, which git ignores.
+// Command sprite cuts an animation out of a green screen video for the Happy
+// cat. It needs ffmpeg. It replaces the frames in local/happy-cat, which git
+// tracks; the frames belong to whoever made the clip.
 //
 //	go run ./cmd/sprite clip.mp4
 package main

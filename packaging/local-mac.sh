@@ -1,7 +1,7 @@
 #!/bin/sh
-# Build "out/Cat Cursor.app" for this Mac. Happy cat frames in local/happy-cat
-# and music in local/music, if any, go inside it; they
-# are not part of the project and must not be shared.
+# Build "out/Cat Cursor.app" for this Mac, with the happy cat frames in
+# local/happy-cat and the music in local/music inside it. Those belong to their
+# owners and are not covered by the project's licence: see README.md.
 set -eu
 cd "$(dirname "$0")/.."
 app="out/Cat Cursor.app/Contents"

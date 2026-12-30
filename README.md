@@ -42,10 +42,10 @@ Windows builds are unsigned. The Mac app has no Developer ID signature or notari
 ## Try it
 
 - **Move slowly, then flick the mouse.** The cat goes from a walk to a run.
-- **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats. With [your own clip](#build-from-source) it faces you and keeps the same bounce whatever it does.
+- **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats. [Built from source](#build-from-source), it is the cat from the "Happy Happy Happy" meme, which faces you and keeps the same bounce whatever it does.
 - **Click or drag.** Left-click for a paw tap, right-click for a stretch, or drag to see both paws hold on. Birds use their beak and wings.
 - **Double-click, or Option and triple-click.** Two clicks make the cat hop. Holding Option (Alt on Windows and Linux) through three quick clicks makes it dance; a plain triple-click does not.
-- **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster, and comes to rest upright. The happy cat with [your own clip](#build-from-source) turns where it is instead, like a card: scrolling down the page spins it like a top, scrolling up flips it head over heels, and it always ends facing you. Near a screen edge a turn may reach partly off screen. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
+- **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster, and comes to rest upright. The happy cat [built from source](#build-from-source) turns where it is instead, like a card: scrolling down the page spins it like a top, scrolling up flips it head over heels, and it always ends facing you. Near a screen edge a turn may reach partly off screen. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
 - **Wiggle the pointer from side to side.** Try a gentle wiggle for a purr or a quick shake for a tumble.
 - **Rest the mouse.** After a couple of seconds the cat looks around, washes its face, stretches with a yawn, chases its tail or dances. After seven seconds it curls up for a nap.
 
@@ -106,10 +106,23 @@ go test ./...
 go run ./cmd/catcursor --settings
 ```
 
-<details>
-<summary>Show your own pictures as the happy cat</summary>
+### The happy cat with its clip and music (Mac)
 
-The happy cat is drawn by default. It uses your own transparent PNG frames instead when it finds them in `local/happy-cat`, at 30 per second. Cut them from a green screen video with ffmpeg installed:
+The downloads above are the upstream releases, with the drawn happy cat. For the cat, dance and music of this branch, build the Mac app from it:
+
+```sh
+git clone -b feat/happy-cat https://github.com/laucw02/cat-cursor
+cd cat-cursor
+./packaging/local-mac.sh
+open "out/Cat Cursor.app"
+```
+
+The script puts the frames in `local/happy-cat` and the music in `local/music` inside the app. Pick **Happy cat** in Settings if you have another companion saved. Holding Option through three quick clicks plays the dance with its music.
+
+<details>
+<summary>Change the pictures and music of the happy cat</summary>
+
+The happy cat shows the transparent PNG frames in `local/happy-cat`, at 30 per second, and is drawn when there are none. To use another clip, cut its frames from a green screen video with ffmpeg installed:
 
 ```sh
 go run ./cmd/sprite clip.mp4
@@ -117,15 +130,9 @@ go run ./cmd/sprite clip.mp4
 
 The cat then always faces you, and its bounce never stops: it carries on while following, clicking and turning on a scroll. Add `loop.json` to the folder, as `{"start": 154, "frames": 23, "beats": 2}`, to name the stretch of frames that is the bounce, one that ends as it began, and the number of bounces in it; each takes 0.76 s. Without the file the whole clip is the bounce, at its own speed. `cmd/sprite` empties the folder, so put the file back after cutting again.
 
-Option and three clicks play the whole clip through once at its own speed. On a Mac it can have music: put a file you may use at `local/music/dance.m4a` (`.mp3`, `.wav`, `.aac` or `.mp4` also work). If the sound does not begin where the frames do, `local/music/sync.json` places the clip in it: a moment `t` of the clip sounds `speed*t + offset` seconds into the file, as `{"offset": 1.5, "speed": 1}`. The **Music** menu item turns it off. It plays at a moderate volume through the current output, and no other move makes sound.
+Option and three clicks play the whole clip through once at its own speed. On a Mac it has music: the file at `local/music/dance.m4a` (`.mp3`, `.wav`, `.aac` or `.mp4` also work in its place). If the sound does not begin where the frames do, `local/music/sync.json` places the clip in it: a moment `t` of the clip sounds `speed*t + offset` seconds into the file, as `{"offset": 1.5, "speed": 1}`. The **Music** menu item turns it off. It plays at a moderate volume through the current output, and no other move makes sound.
 
-Then build the Mac app with them inside:
-
-```sh
-./packaging/local-mac.sh
-```
-
-No pictures ship with this project and git ignores `local/`. Use only pictures you may use, and do not share a build that contains someone else’s.
+Then run `./packaging/local-mac.sh` again. Git ignores the rest of `local/`.
 
 </details>
 
@@ -168,6 +175,10 @@ The motion tests require Node.js 22.7 or later. The archive tests require Python
 </details>
 
 **Testing coverage** — The Windows x64 app was tested on Windows, Linux x64 on a private X11 server, and the extension on a virtual GNOME 46 Wayland desktop. The macOS and ARM64 builds were cross-compiled and inspected. They still need testing on those devices.
+
+## Clip and music credits
+
+The frames in `local/happy-cat` and the music in `local/music` come from the "Happy Happy Happy" cat meme: the frames from [this video](https://www.youtube.com/watch?v=YFjnXMGUdXY) (Memology) and the music from [this one](https://www.youtube.com/watch?v=NSU2hJ5wT08). They are not covered by this project’s licence and belong to their owners.
 
 ## Design credits
 

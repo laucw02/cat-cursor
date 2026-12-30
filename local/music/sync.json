@@ -1,0 +1,31 @@
+{
+ "offset": -0.075,
+ "speed": 1.008,
+ "correlation": 0.954,
+ "beats": [
+  0.402,
+  0.712,
+  1.002,
+  1.312,
+  1.652,
+  2.242,
+  2.592,
+  2.862,
+  3.042,
+  3.222,
+  3.492,
+  3.842,
+  4.112,
+  4.292,
+  4.742,
+  5.082,
+  5.372,
+  5.562,
+  6.042,
+  6.332,
+  6.622,
+  6.792
+ ],
+ "source": "https://www.youtube.com/watch?v=NSU2hJ5wT08",
+ "note": "audio = speed * clip time + offset, seconds; clip is local/happy-cat at 30 fps"
+}
