@@ -5,7 +5,7 @@ import (
 	"math"
 )
 
-// While the owner scrolls, a pose set walks in a circle round the pointer,
+// While the owner scrolls, a clip goes in a circle round the pointer,
 // clockwise down the page, and returns to its usual place afterwards.
 
 const (
@@ -41,15 +41,7 @@ func (o *orbit) advance(dt, points float64) {
 	}
 }
 
-// facing is the direction of travel, while there is enough of it to show.
-func (o *orbit) facing() (float64, bool) {
-	if !o.away || math.Abs(o.speed) < .15 {
-		return 0, false
-	}
-	return o.angle + math.Copysign(math.Pi/2, o.speed), true
-}
-
-// place says where the frames of a pose set go: beside the pointer as usual,
+// place says where the frames of a clip go: beside the pointer as usual,
 // or on the circle, or on the way back from it. free is set while the circle
 // may carry the cat past the edge of the screen: keeping it on screen there
 // would drag it over the pointer.
@@ -60,8 +52,8 @@ func (f *Follower) place(dt float64, s *Sprite, m Sample, height int, gap float6
 		return usual, false
 	}
 	k := spriteHeight * float64(height) / s.height
-	halfW, halfH := float64(s.box.Dx())*k/2, float64(s.box.Dy())*k/2
-	midX, midY := float64(s.box.Min.X+s.box.Max.X)*k/2, float64(s.box.Min.Y+s.box.Max.Y)*k/2
+	halfW, halfH := float64(s.near.Dx())*k/2, float64(s.near.Dy())*k/2
+	midX, midY := float64(s.near.Min.X+s.near.Max.X)*k/2, float64(s.near.Min.Y+s.near.Max.Y)*k/2
 	px, py := float64(m.Pointer.X), float64(m.Pointer.Y)
 	// The usual place as it is shown, which is on screen.
 	hx, hy := float64(usual.X)+midX, float64(usual.Y)+midY
@@ -97,7 +89,7 @@ func (f *Follower) place(dt float64, s *Sprite, m Sample, height int, gap float6
 		// Not cutting across the pointer on the way.
 		sn, cs := math.Sincos(angle)
 		clear := math.Min(halfW/math.Max(math.Abs(cs), 1e-6), halfH/math.Max(math.Abs(sn), 1e-6))
-		radius = math.Max(mix(o.radius, far, t), math.Min(clear, far+(1-t)*wide))
+		radius = math.Max(mix(o.radius, far, t), math.Min(clear+2, far+(1-t)*wide))
 	}
 	sn, cs := math.Sincos(angle)
 	cx, cy := px+cs*radius, py+sn*radius

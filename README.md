@@ -42,10 +42,10 @@ Windows builds are unsigned. The Mac app has no Developer ID signature or notari
 ## Try it
 
 - **Move slowly, then flick the mouse.** The cat goes from a walk to a run.
-- **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats. With [your own pose set](#build-from-source) it faces the way it is going and turns back to you when it stops.
+- **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats. With [your own clip](#build-from-source) it faces you and keeps the same bounce whatever it does.
 - **Click or drag.** Left-click for a paw tap, right-click for a stretch, or drag to see both paws hold on. Birds use their beak and wings.
 - **Double-click, or Option and triple-click.** Two clicks make the cat hop. Holding Option (Alt on Windows and Linux) through three quick clicks makes it dance; a plain triple-click does not.
-- **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster, and comes to rest upright. The happy cat with [your own pose set](#build-from-source) stays upright instead: it walks in a circle round the pointer, facing the way it goes, then returns to its place. Near a screen edge the circle may carry it partly off screen. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
+- **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster, and comes to rest upright. The happy cat with [your own clip](#build-from-source) stays upright instead: it bounces in a circle round the pointer, then returns to its place. Near a screen edge the circle may carry it partly off screen. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
 - **Wiggle the pointer from side to side.** Try a gentle wiggle for a purr or a quick shake for a tumble.
 - **Rest the mouse.** After a couple of seconds the cat looks around, washes its face, stretches with a yawn, chases its tail or dances. After seven seconds it curls up for a nap.
 
@@ -109,18 +109,15 @@ go run ./cmd/catcursor --settings
 <details>
 <summary>Show your own pictures as the happy cat</summary>
 
-The happy cat is drawn by default. It uses your own transparent PNG pictures instead when it finds them: first a pose set, then clip frames.
-
-- **Pose set** in `local/360/poses`: eight views of five poses, named like `2-left-crouch.png`. The views are `0-front`, `1-front-left`, `2-left`, `3-back-left`, `4-back`, `5-back-right`, `6-right` and `7-front-right`; the poses are `open`, `mid`, `closed`, `crouch` and `up`. All share one canvas size, scale and ground line. The cat bounces facing you, turns the way it moves, turns right round when it dances and circles the pointer when you scroll.
-- **Clip frames** in `local/happy-cat`: PNG frames at 30 per second, played on every action. Cut them from a green screen video with ffmpeg installed:
+The happy cat is drawn by default. It uses your own transparent PNG frames instead when it finds them in `local/happy-cat`, at 30 per second. Cut them from a green screen video with ffmpeg installed:
 
 ```sh
 go run ./cmd/sprite clip.mp4
 ```
 
-- **Both, with the clip to the front.** Add `loop.json` to `local/happy-cat`, as `{"start": 154, "frames": 23, "beats": 2}`: a stretch of frames that ends as it began and the number of bounces in it. Whenever the pose set would face you it then shows that stretch, at half the clip's speed, and keeps the stills for the sides and back. `cmd/sprite` empties the folder, so put the file back after cutting again. Pose pictures in `local/poses-matched`, adjusted to look like the clip, are used before `local/360/poses`.
+The cat then always faces you, and its bounce never stops: it carries on while following, clicking and circling the pointer on a scroll. Add `loop.json` to the folder, as `{"start": 154, "frames": 23, "beats": 2}`, to name the stretch of frames that is the bounce, one that ends as it began, and the number of bounces in it; each takes 0.76 s. Without the file the whole clip is the bounce, at its own speed. `cmd/sprite` empties the folder, so put the file back after cutting again.
 
-With clip frames present, Option and three clicks play the clip through once at its own speed, even over a pose set. On a Mac it can have music: put a file you may use at `local/music/dance.m4a` (`.mp3`, `.wav`, `.aac` or `.mp4` also work). If the sound does not begin where the frames do, `local/music/sync.json` places the clip in it: a moment `t` of the clip sounds `speed*t + offset` seconds into the file, as `{"offset": 1.5, "speed": 1}`. The **Music** menu item turns it off. It plays at a moderate volume through the current output, and no other move makes sound.
+Option and three clicks play the whole clip through once at its own speed. On a Mac it can have music: put a file you may use at `local/music/dance.m4a` (`.mp3`, `.wav`, `.aac` or `.mp4` also work). If the sound does not begin where the frames do, `local/music/sync.json` places the clip in it: a moment `t` of the clip sounds `speed*t + offset` seconds into the file, as `{"offset": 1.5, "speed": 1}`. The **Music** menu item turns it off. It plays at a moderate volume through the current output, and no other move makes sound.
 
 Then build the Mac app with them inside:
 

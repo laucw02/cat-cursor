@@ -76,7 +76,6 @@ type Pose struct {
 	Phase, Heading float64
 	Coat           Coat
 	Move           Motion
-	Perform        bool // Phase is a place in the performance clip
 }
 
 const (

@@ -46,11 +46,11 @@ func TestRoller(t *testing.T) {
 // Three clicks, then every other move, for drawn and framed companions.
 func TestMoves(t *testing.T) {
 	defer UseSprite(nil)
-	framed, stills := fakeSprite(t), fakePoses(t)
+	framed := fakeSprite(t)
 	for _, c := range []struct {
 		coat   Coat
 		sprite *Sprite
-	}{{HappyCat, stills}, {HappyCat, framed}, {HappyCat, nil}, {Black, nil}, {firstAnimal + 1, nil}} {
+	}{{HappyCat, framed}, {HappyCat, nil}, {Black, nil}, {firstAnimal + 1, nil}} {
 		UseSprite(c.sprite)
 		settings := Defaults()
 		settings.Coat = c.coat

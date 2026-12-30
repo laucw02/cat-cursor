@@ -7,7 +7,7 @@ import (
 )
 
 func TestCircle(t *testing.T) {
-	UseSprite(fakePoses(t))
+	UseSprite(fakeSprite(t))
 	defer UseSprite(nil)
 	screen := image.Rect(0, 0, 2000, 1400)
 	// In the middle and against each edge.

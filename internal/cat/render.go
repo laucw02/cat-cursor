@@ -28,21 +28,12 @@ type Renderer struct {
 	valid                       bool
 	animals                     zoo.Renderer
 	sprites                     spriteCache
-	performed                   spriteCache
 	mover                       mover
 }
 
 func (r *Renderer) Render(p Pose, height int) Frame {
-	if p.Perform && performance != nil {
-		return r.performed.render(performance, p, height)
-	}
 	m := p.Move
 	p.Move = Motion{}
-	// A pose set can really turn round; flat pictures can only flip.
-	if Smooth(p.Coat) {
-		p.Heading += m.Turn * tau
-		m.Turn = 0
-	}
 	// The drawings have no pose of their own for these: they stand and move.
 	if p.Action == Roll && spriteFor(p.Coat) == nil {
 		p.Action, p.Phase = Idle, 0

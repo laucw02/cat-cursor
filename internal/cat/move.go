@@ -25,10 +25,7 @@ func (mv *mover) apply(in Frame, m Motion, height int) Frame {
 	ox, oy := float64(in.Origin.X), float64(in.Origin.Y)
 	ix, iy := float64(in.Ink.Min.X+in.Ink.Max.X)/2, float64(in.Ink.Min.Y+in.Ink.Max.Y)/2
 
-	// A full turn is the width passing through its mirror image and back.
-	wide := math.Cos(tau * m.Turn)
-	wide = math.Copysign(math.Max(math.Abs(wide), .08), wide)
-	sx, sy := wide*(1-.6*m.Squash), 1+m.Squash
+	sx, sy := 1-.6*m.Squash, 1+m.Squash
 	sn, cs := math.Sincos(m.Tilt)
 	// First about the feet: stretch, tilt, then move.
 	a := f64.Aff3{cs * sx, -sn * sy, 0, sn * sx, cs * sy, 0}

@@ -9,7 +9,6 @@ type Motion struct {
 	Roll        float64 // about the middle of the body, clockwise on screen
 	Curl        float64 // how far it has drawn in to roll, 0 to 1
 	Tilt        float64 // radians about the feet, clockwise
-	Turn        float64 // about the upright axis, the head going left first
 	Shift, Lift float64 // right and up
 	Squash      float64 // above zero is taller and thinner
 	Effect      uint8
@@ -21,12 +20,11 @@ const (
 	musicNotes
 )
 
-// The dance of Option and three clicks: sway and hop on the spot, spin once half way
-// through and send up the notes of the drawn cats. u runs from 0 to 1.
+// The dance of Option and three clicks: sway and hop on the spot and send up the notes of the drawn cats. u runs from 0 to 1.
 func swayDance(u float64) Motion {
 	ease := smooth(u*6) * (1 - smooth(u*6-5))
 	beat := math.Sin(u * tau * 4)
-	return Motion{Tilt: .24 * beat * ease, Turn: smooth((u - .34) / .34), Lift: .115 * math.Abs(beat) * ease,
+	return Motion{Tilt: .24 * beat * ease, Lift: .115 * math.Abs(beat) * ease,
 		Effect: musicNotes, Beat: u}
 }
 
@@ -40,7 +38,7 @@ func blendMotion(a, b Motion, t float64) Motion {
 	turn := func(x, y float64) float64 { return x + math.Remainder(y-x, 1)*t }
 	return Motion{
 		Roll: turn(a.Roll, b.Roll), Curl: mix(a.Curl, b.Curl, t), Tilt: mix(a.Tilt, b.Tilt, t),
-		Turn: turn(a.Turn, b.Turn), Shift: mix(a.Shift, b.Shift, t), Lift: mix(a.Lift, b.Lift, t),
+		Shift: mix(a.Shift, b.Shift, t), Lift: mix(a.Lift, b.Lift, t),
 		Squash: mix(a.Squash, b.Squash, t), Effect: b.Effect, Beat: b.Beat,
 	}
 }

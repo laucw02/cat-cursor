@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -93,30 +94,19 @@ func save(s cat.Settings, path string) error {
 	return os.Rename(f.Name(), path)
 }
 
-// loadSprite looks for pictures for the happy cat: in the folder named by
-// CAT_CURSOR_SPRITE, then a pose set and then clip frames, each inside a local
-// app bundle, beside the program or in local/ under the working directory.
-// Without any the cat is drawn. Clip frames, when there are some, are also
-// what the cat dances through after Option and three clicks.
+// loadSprite looks for pictures for the happy cat: clip frames in the folder
+// named by CAT_CURSOR_SPRITE, inside a local app bundle, beside the program or
+// in local/ under the working directory. Without any the cat is drawn.
 func loadSprite() {
-	var clip *cat.Sprite
-	for _, dir := range places("happy-cat", filepath.Join("local", "happy-cat")) {
+	dirs := append([]string{os.Getenv("CAT_CURSOR_SPRITE")}, places("happy-cat", filepath.Join("local", "happy-cat"))...)
+	for _, dir := range dirs {
 		if s := read(dir); s != nil {
-			clip = s
+			cat.UseSprite(s)
 			break
 		}
 	}
-	cat.UsePerformance(clip)
-	dirs := append([]string{os.Getenv("CAT_CURSOR_SPRITE")}, places("happy-cat-poses", filepath.Join("local", "poses-matched"))...)
-	for _, dir := range append(dirs, filepath.Join("local", "360", "poses")) {
-		if s := read(dir); s != nil {
-			// Facing the viewer, the clip's own bounce takes their place.
-			s.UseFront(clip)
-			cat.UseSprite(s)
-			return
-		}
-	}
-	cat.UseSprite(clip)
+	// Reading the frames takes far more memory than keeping them.
+	debug.FreeOSMemory()
 }
 
 // places lists where something called name in a bundle may be.

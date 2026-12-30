@@ -7,6 +7,9 @@ import (
 	"catcursor/internal/zoo"
 )
 
+// MaxSize is the largest companion there is.
+const MaxSize = 116
+
 // Size and gap use logical desktop units. A speed of 100 removes lag.
 type Settings struct {
 	Coat             Coat
@@ -17,7 +20,7 @@ type Settings struct {
 
 func Defaults() Settings { return Settings{Coat: HappyCat, Size: 56, Gap: 8, Speed: 64} }
 func (s Settings) Valid() bool {
-	return int(s.Coat) < Coats && s.Size >= 32 && s.Size <= 116 && s.Gap >= 0 && s.Gap <= 32 && s.Speed >= 0 && s.Speed <= 100
+	return int(s.Coat) < Coats && s.Size >= 32 && s.Size <= MaxSize && s.Gap >= 0 && s.Gap <= 32 && s.Speed >= 0 && s.Speed <= 100
 }
 
 var Heights = [...]int{38, 56, 78, 104}
@@ -88,11 +91,8 @@ type Follower struct {
 	turn                            int     // next fidget
 	taps                            int     // clicks in quick succession
 	plain                           bool    // and one of them was without Option
-	clip                            float64 // frames into a sprite, or bounces of a pose set
-	vx, vy                          float64 // the pointer, smoothed
-	view                            float64 // which side a pose set shows, 0 to 8
-	aim                             int     // and which it is turning to
-	stopped                         float64 // seconds the pointer has been slow
+	clip                            float64 // frames into the bounce of a clip
+	performing                      bool    // the whole clip was on at the last step
 	slow                            float64 // how much longer this companion dances
 	roll                            roller
 	circle                          orbit
@@ -152,7 +152,9 @@ var fidgets = [...]struct {
 
 const (
 	danceTime  = 2.6
+	tempo      = .5 // how fast a clip sways through an idle dance
 	blendTime  = .25
+	settled    = .3 // seconds without input after which it faces its usual way
 	firstRest  = 2.2
 	secondRest = 4.7
 	laterRest  = 5. // between fidgets when the companion never naps
@@ -196,26 +198,25 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		if left {
 			angle = math.Pi - angle
 		}
-		*f = Follower{ready: true, left: left, previous: m, x: x, y: y, aimX: x, aimY: y, heading: angle, want: angle, pressed: m.Pointer, tapped: 1, rest: firstRest, turn: f.turn, clip: f.clip, view: f.view, aim: f.aim, songs: f.songs}
+		*f = Follower{ready: true, left: left, previous: m, x: x, y: y, aimX: x, aimY: y, heading: angle, want: angle, pressed: m.Pointer, tapped: 1, rest: firstRest, turn: f.turn, clip: f.clip, songs: f.songs}
 	}
 	dt = clamp(dt, .001, .12)
 	dx, dy := float64(m.Pointer.X-f.previous.Pointer.X), float64(m.Pointer.Y-f.previous.Pointer.Y)
 	distance := math.Hypot(dx, dy)
 	down := m.Buttons &^ f.previous.Buttons
+	sp := spriteFor(s.Coat)
 	f.slow = 1
-	if Smooth(s.Coat) {
+	if sp != nil {
 		f.slow = 1 / tempo
 	}
 	f.speed += (distance/dt - f.speed) * (1 - math.Exp(-dt*15))
-	f.vx += (dx/dt - f.vx) * (1 - math.Exp(-dt*11))
-	f.vy += (dy/dt - f.vy) * (1 - math.Exp(-dt*11))
 	f.idle += dt
 	f.elapsed += dt
 	f.tapped += dt
 	f.singing = f.singing && !s.Still && f.gesture == Dance && f.elapsed < f.duration
 	// A performance with a clip is left to play: only Option and three more
 	// clicks, Pause or Reduce motion interrupt it.
-	held := f.singing && performance != nil && s.Coat == HappyCat
+	held := f.singing && sp != nil
 	if held && m.Heard {
 		f.elapsed = math.Max(0, m.Played)
 		held = f.elapsed < f.duration
@@ -249,12 +250,12 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		}
 		if down&Primary != 0 && f.taps == 3 && !f.plain && !s.Still {
 			f.gestureFor(Dance, danceTime)
-			if performance != nil && s.Coat == HappyCat {
-				f.duration = performance.length()
+			if sp != nil {
+				f.duration = sp.length()
 			}
 			f.songs++
 			f.singing = true
-			held = performance != nil && s.Coat == HappyCat
+			held = sp != nil
 		} else if held {
 		} else if down&Secondary != 0 {
 			f.gestureFor(Reach, .4)
@@ -278,15 +279,19 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		}
 	}
 	if held {
-		f.idle, f.rest = 0, firstRest
+		// Awake, and still settled where it stands when the clip ends.
+		f.idle, f.rest = settled, firstRest
 		m.Scroll = 0
 	}
 	if f.gesture == Wake && f.speed > 220*scale {
 		f.duration = 0
 	}
 	// Scrolling rolls it along. A click, a drag or reduced motion stops that.
-	// A pose set circles the pointer instead, which a click does not stop.
-	circles := Smooth(s.Coat)
+	// A clip circles the pointer instead, which a click does not stop.
+	circles := sp != nil
+	if held {
+		f.circle.stop() // it goes back to its place as it dances
+	}
 	switch {
 	case s.Still:
 		f.roll, f.circle = roller{}, orbit{}
@@ -348,8 +353,12 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	if f.idle > .24 {
 		turnRate = 8
 	}
+	if sp != nil {
+		turnRate = 6 // round to the other side of the pointer in a glide, not a jump
+	}
 	f.heading = toward(f.heading, f.want, 1-math.Exp(-dt*turnRate))
-	if f.drag || s.Still || down != 0 || math.Abs(math.Remainder(f.heading-f.want, tau)) < .003 {
+	// A clip eases round to a click: snapping would make it jump.
+	if f.drag || s.Still || down != 0 && sp == nil || math.Abs(math.Remainder(f.heading-f.want, tau)) < .003 {
 		f.heading = f.want
 	}
 
@@ -358,7 +367,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	ex, ey := x-f.x, y-f.y
 	lag := math.Hypot(ex, ey)
 	t := 1.
-	if s.Speed < 100 && !f.drag && !s.Still && m.Buttons == 0 && !gesturing && lag > .35 {
+	if s.Speed < 100 && !f.drag && !s.Still && (sp != nil || m.Buttons == 0 && !gesturing) && lag > .35 {
 		rate, limit := 7+.25*float64(s.Speed), 500+21.56*float64(s.Speed)
 		t = math.Min(1-math.Exp(-rate*dt), dt*limit*scale/lag)
 		t = math.Max(t, 1-5*float64(height)/lag)
@@ -394,73 +403,59 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	f.act = action
 	// The move of this step, eased over from whatever came before it.
 	var target Motion
+	of := Idle
 	switch {
 	case held: // the clip is the whole of it
 	case action == Roll && !circles:
-		target = f.roll.motion()
-	case action == Dance && spriteFor(s.Coat) != nil: // the drawings dance by themselves
-		target = swayDance(f.elapsed / f.duration)
-		if sp := spriteFor(s.Coat); sp.front.n > 0 {
-			target.Turn = 0 // the clip has no sides to spin through
+		target, of = f.roll.motion(), action
+	case action == Dance && sp != nil: // the drawings dance by themselves
+		target, of = swayDance(f.elapsed/f.duration), action
+	case sp != nil && (action == Tap || action == Reach || action == Jump):
+		// A hop on top of the bounce, which carries on underneath.
+		high := hopTap
+		if action == Jump {
+			high = hopJump
 		}
-	}
-	of := Idle
-	if action == Roll || action == Dance {
-		of = action
+		target, of = Motion{Lift: high * math.Sin(math.Pi*clamp(f.elapsed/f.duration, 0, 1))}, action
 	}
 	if of != f.moveOf {
 		f.from, f.moveOf, f.blend = f.move, of, 0
 	}
 	f.blend += dt
 	f.move = blendMotion(f.from, target, f.blend/blendTime)
-	if held {
-		f.move, f.from = Motion{}, Motion{}
-	}
-	if s.Still {
+	if held || s.Still {
 		f.move, f.from = Motion{}, Motion{}
 	}
 	song := 0
 	if f.singing && action == Dance {
 		song = f.songs
 	}
-	if held {
-		sp := performance
-		pose := Pose{Action: Dance, Phase: (float64(sp.frameAt(f.elapsed)) + .5) / float64(len(sp.frames)), Coat: s.Coat, Perform: true}
-		gap := float64(s.Gap) * scale
-		f.circle = orbit{}
-		// Where a clip's bounce stands among the poses, its dance starts on
-		// the same ground.
-		place := sp
-		if set := spriteFor(s.Coat); set != nil && set.front.n > 0 {
-			place = set
+	if sp != nil {
+		// The bounce runs on through every action. Sleep only slows it down.
+		var i int
+		switch {
+		case s.Still:
+			i, f.performing = sp.loop.Start, false
+		case held:
+			i, f.performing = sp.frameAt(f.elapsed), true
+		default:
+			if f.performing {
+				f.clip, f.performing = float64(sp.after), false
+			}
+			rate := sp.rate
+			if action == Sleep {
+				rate *= spriteSleep
+			}
+			f.clip = math.Mod(f.clip+dt*rate, float64(sp.loop.Frames))
+			i = sp.loop.Start + int(f.clip)
 		}
-		return Scene{Pose: pose, Origin: place.origin(f.x, f.y, f.heading, m.Screen, height, gap), Height: height, Song: song}
-	}
-	if sp := spriteFor(s.Coat); sp != nil && sp.views {
-		gap := float64(s.Gap) * scale
-		origin, free := f.place(dt, sp, m, height, gap)
-		pose := f.turnaround(dt, k, action, s)
-		return Scene{pose, origin, height, free, song}
-	} else if sp != nil {
-		// The clip plays on through every action, always facing the viewer.
-		// Sleep only slows it down.
-		rate, shown := 1., Idle
-		switch action {
-		case Sleep:
-			rate, shown = spriteSleep, Sleep
-		case Dance:
-			rate, shown = spriteDance, action
-		case Roll:
-			shown = Roll
-		}
-		n := len(sp.frames)
-		f.clip = math.Mod(f.clip+dt*spriteFPS*rate, float64(n))
-		i := int(f.clip)
+		shown := action
 		if s.Still {
-			i = sp.rest
+			shown = Idle
 		}
-		pose := Pose{Action: shown, Phase: (float64(i) + .5) / float64(n), Coat: s.Coat, Move: f.move}
-		return Scene{pose, sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale), height, false, song}
+		pose := Pose{Action: shown, Phase: sp.phase(i), Coat: s.Coat, Move: f.move}
+		origin, free := f.place(dt, sp, m, height, float64(s.Gap)*scale)
+		return Scene{pose, origin, height, free, song}
 	}
 	f.phase = math.Mod(f.phase+dt*cycles, 1)
 	phase := f.phase
@@ -499,73 +494,6 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	}
 	origin := image.Pt(int(math.Round(f.x-cs*reach)), int(math.Round(f.y-sn*reach*Pitch+vertical)))
 	return Scene{pose, origin, height, false, song}
-}
-
-const (
-	viewRate  = 18. // eighths of a turn per second
-	viewSlack = .66 // eighths the direction must be off before the aim changes
-)
-
-// turnaround poses a pose set. It faces the way the pointer is going, turning
-// through the sides between, and comes back to the front when that stops.
-func (f *Follower) turnaround(dt, k float64, action Action, s Settings) Pose {
-	if s.Still {
-		f.view, f.aim = 0, 0
-		return Pose{Action: Idle, Heading: math.Pi / 2, Coat: s.Coat}
-	}
-	if way, ok := f.circle.facing(); ok {
-		// Face the way of travel round the circle.
-		f.stopped = 0
-		at := (way - math.Pi/2) / (math.Pi / 4)
-		if math.Abs(math.Remainder(at-float64(f.aim), views)) > viewSlack {
-			f.aim = (int(math.Round(at)) + 2*views) % views
-		}
-	} else if math.Hypot(f.vx, f.vy) > 45*k && (action == Walk || action == Run || action == Grab) {
-		f.stopped = 0
-		// A direction near the line between two sides keeps the one it has.
-		at := (math.Atan2(f.vy, f.vx) - math.Pi/2) / (math.Pi / 4)
-		if math.Abs(math.Remainder(at-float64(f.aim), views)) > viewSlack {
-			f.aim = (int(math.Round(at)) + 2*views) % views
-		}
-	} else if f.stopped += dt; f.stopped > .2 || action == Sleep || action == Roll || action == Dance {
-		f.aim = 0
-	}
-	off := math.Remainder(float64(f.aim)-f.view, views)
-	f.view = math.Mod(f.view+clamp(off, -viewRate*dt, viewRate*dt)+views, views)
-
-	rate := 1.
-	switch action {
-	case Run:
-		rate = 1.3
-	case Sleep:
-		rate = beatTime / 3.2 // a slow breath
-	case Dance:
-		rate = 1.25
-	}
-	// A clip's bounce holds more than one beat.
-	beats, ahead := 1., false
-	if sp := spriteFor(s.Coat); sp.front.n > 0 {
-		beats, ahead = sp.front.beats, true
-	}
-	f.clip = math.Mod(f.clip+dt/beatTime*rate, beats)
-	// Whole steps, so that a picture can be kept while nothing changes.
-	phase := math.Floor(f.clip*96) / 96
-	view := math.Round(f.view)
-	switch action {
-	case Jump, Tap, Reach, Stretch, Groom:
-		phase = math.Floor(clamp(f.elapsed/f.duration, 0, 1)*48) / 48
-	case Look:
-		if ahead {
-			break // stays with the clip rather than glancing aside
-		}
-		view += math.Round(1.3 * math.Sin(tau*f.elapsed/f.duration))
-	case Chase, Tumble:
-		if ahead && action == Chase {
-			break
-		}
-		view += math.Round(views * smooth(f.elapsed/f.duration))
-	}
-	return Pose{Action: action, Phase: phase, Heading: math.Pi/2 + view*math.Pi/4, Coat: s.Coat, Move: f.move}
 }
 
 func moving(a Action) bool { return a == Run || a == Walk || a == Grab }
