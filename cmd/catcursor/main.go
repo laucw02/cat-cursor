@@ -97,7 +97,7 @@ func save(s cat.Settings, path string) error {
 // CAT_CURSOR_SPRITE, then a pose set and then clip frames, each inside a local
 // app bundle, beside the program or in local/ under the working directory.
 // Without any the cat is drawn. Clip frames, when there are some, are also
-// what the cat dances through after three clicks.
+// what the cat dances through after Option and three clicks.
 func loadSprite() {
 	var clip *cat.Sprite
 	for _, dir := range places("happy-cat", filepath.Join("local", "happy-cat")) {

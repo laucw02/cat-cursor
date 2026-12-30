@@ -42,7 +42,7 @@ func Smooth(c Coat) bool { s := spriteFor(c); return s != nil && s.views }
 
 var sprite *Sprite
 
-// performance is the clip the happy cat dances through after three clicks, at
+// performance is the clip the happy cat dances through after Option and three clicks, at
 // its own speed. Nil leaves the usual dance.
 var performance *Sprite
 

@@ -178,6 +178,9 @@ func (w *winOverlay) sample() (cat.Sample, bool, error) {
 			m.Buttons |= 1 << i
 		}
 	}
+	if v, _, _ := getMouseButton.Call(0x12); v&0x8000 != 0 { // VK_MENU, Alt
+		m.Option = true
+	}
 	inside, err := w.panel.update(m)
 	return m, !inside, err
 }

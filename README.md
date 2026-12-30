@@ -44,7 +44,7 @@ Windows builds are unsigned. The Mac app has no Developer ID signature or notari
 - **Move slowly, then flick the mouse.** The cat goes from a walk to a run.
 - **Watch the happy cat.** It bounces while it rests, hops along behind the pointer and pats it with a hop when you click. It still drags, stretches and naps like the other cats. With [your own pose set](#build-from-source) it faces the way it is going and turns back to you when it stops.
 - **Click or drag.** Left-click for a paw tap, right-click for a stretch, or drag to see both paws hold on. Birds use their beak and wings.
-- **Double-click or triple-click.** Two clicks make the cat hop, three make it dance.
+- **Double-click, or Option and triple-click.** Two clicks make the cat hop. Holding Option (Alt on Windows and Linux) through three quick clicks makes it dance; a plain triple-click does not.
 - **Scroll (Mac).** The cat rolls while you scroll, clockwise down the page and the other way up, faster when you scroll faster, and comes to rest upright. The happy cat with [your own pose set](#build-from-source) stays upright instead: it walks in a circle round the pointer, facing the way it goes, then returns to its place. Near a screen edge the circle may carry it partly off screen. Works with a trackpad and a mouse wheel. Scroll reading is not there yet on Windows or Linux.
 - **Wiggle the pointer from side to side.** Try a gentle wiggle for a purr or a quick shake for a tumble.
 - **Rest the mouse.** After a couple of seconds the cat looks around, washes its face, stretches with a yawn, chases its tail or dances. After seven seconds it curls up for a nap.
@@ -118,7 +118,7 @@ The happy cat is drawn by default. It uses your own transparent PNG pictures ins
 go run ./cmd/sprite clip.mp4
 ```
 
-With clip frames present, three clicks play the clip through once at its own speed, even over a pose set. On a Mac it can have music: put a file you may use at `local/music/dance.m4a` (`.mp3`, `.wav`, `.aac` or `.mp4` also work). If the sound does not begin where the frames do, `local/music/sync.json` places the clip in it: a moment `t` of the clip sounds `speed*t + offset` seconds into the file, as `{"offset": 1.5, "speed": 1}`. The **Music** menu item turns it off. It plays at a moderate volume through the current output, and no other move makes sound.
+With clip frames present, Option and three clicks play the clip through once at its own speed, even over a pose set. On a Mac it can have music: put a file you may use at `local/music/dance.m4a` (`.mp3`, `.wav`, `.aac` or `.mp4` also work). If the sound does not begin where the frames do, `local/music/sync.json` places the clip in it: a moment `t` of the clip sounds `speed*t + offset` seconds into the file, as `{"offset": 1.5, "speed": 1}`. The **Music** menu item turns it off. It plays at a moderate volume through the current output, and no other move makes sound.
 
 Then build the Mac app with them inside:
 

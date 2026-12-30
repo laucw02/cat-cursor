@@ -304,6 +304,7 @@ func (w *macOverlay) sample() (cat.Sample, bool, error) {
 			Screen:  image.Rect(px(r.X), px(-r.Y-r.H), px(r.X+r.W), px(-r.Y)),
 			Buttons: uint8(send(evt, "pressedMouseButtons")) & 7,
 			Scroll:  scrolled,
+			Option:  uint(send(evt, "modifierFlags"))&(1<<19) != 0,
 		}
 		inside, err := w.editor.update(w, m, p)
 		return m, !inside, err

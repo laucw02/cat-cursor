@@ -35,6 +35,7 @@ type Sample struct {
 	Screen  image.Rectangle
 	Scale   float64 // device pixels per desktop unit
 	Buttons uint8
+	Option  bool // the Option key, Alt elsewhere, is held
 	// Scroll is how far the page was scrolled since the last sample, in
 	// desktop points, down the page positive.
 	Scroll float64
@@ -49,7 +50,7 @@ type Scene struct {
 	Origin image.Point
 	Height int
 	Free   bool // may pass the edge of the screen, so as to stay round the pointer
-	// Song counts the dances started by three clicks, and is zero except while
+	// Song counts the dances started by Option and three clicks, and is zero except while
 	// one is on. Music belongs to these dances alone.
 	Song int
 }
@@ -86,6 +87,7 @@ type Follower struct {
 	tapped, rest                    float64 // since the last click, and until the next fidget
 	turn                            int     // next fidget
 	taps                            int     // clicks in quick succession
+	plain                           bool    // and one of them was without Option
 	clip                            float64 // frames into a sprite, or bounces of a pose set
 	vx, vy                          float64 // the pointer, smoothed
 	view                            float64 // which side a pose set shows, 0 to 8
@@ -211,8 +213,8 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	f.elapsed += dt
 	f.tapped += dt
 	f.singing = f.singing && !s.Still && f.gesture == Dance && f.elapsed < f.duration
-	// A performance with a clip is left to play: only three more clicks, Pause
-	// or Reduce motion interrupt it.
+	// A performance with a clip is left to play: only Option and three more
+	// clicks, Pause or Reduce motion interrupt it.
 	held := f.singing && performance != nil && s.Coat == HappyCat
 	if held && m.Heard {
 		f.elapsed = math.Max(0, m.Played)
@@ -222,7 +224,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		if f.act == Sleep && distance < 8*k {
 			f.gestureFor(Wake, .53)
 		}
-		// The small slip of a hand after a triple-click does not end a dance.
+		// The small slip of a hand after the third click does not end a dance.
 		if !held && fidget(f.gesture) && (f.gesture != Dance || distance > 2*scale) {
 			f.duration = 0
 		}
@@ -237,14 +239,15 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	if down != 0 {
 		if down&Primary != 0 {
 			if f.tapped >= .35 {
-				f.taps = 0
+				f.taps, f.plain = 0, false
 			}
 			f.taps++
+			f.plain = f.plain || !m.Option
 			f.tapped = 0
 			f.pressed = m.Pointer
 			f.drag = false
 		}
-		if down&Primary != 0 && f.taps == 3 && !s.Still {
+		if down&Primary != 0 && f.taps == 3 && !f.plain && !s.Still {
 			f.gestureFor(Dance, danceTime)
 			if performance != nil && s.Coat == HappyCat {
 				f.duration = performance.length()
@@ -255,8 +258,8 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		} else if held {
 		} else if down&Secondary != 0 {
 			f.gestureFor(Reach, .4)
-		} else if down&Primary != 0 && f.taps > 3 {
-			// More of the same quick run adds nothing.
+		} else if down&Primary != 0 && f.taps > 2 {
+			// A third click without Option, and more of the run, add nothing.
 		} else if down&Primary != 0 && f.taps == 2 {
 			f.gestureFor(Jump, .56)
 		} else if s.Coat.build().Joy {

@@ -21,7 +21,7 @@ const (
 	musicNotes
 )
 
-// The dance of three clicks: sway and hop on the spot, spin once half way
+// The dance of Option and three clicks: sway and hop on the spot, spin once half way
 // through and send up the notes of the drawn cats. u runs from 0 to 1.
 func swayDance(u float64) Motion {
 	ease := smooth(u*6) * (1 - smooth(u*6-5))

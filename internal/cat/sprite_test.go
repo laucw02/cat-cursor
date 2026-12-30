@@ -101,6 +101,7 @@ func TestSprite(t *testing.T) {
 	// Three clicks make it dance: the picture changes even on a repeated frame.
 	var f Follower
 	click := middle()
+	click.Option = true
 	f.Advance(dt, click, settings)
 	for range 3 {
 		click.Buttons = Primary
@@ -275,6 +276,7 @@ func TestTempo(t *testing.T) {
 		UseSprite(c.sprite)
 		var f Follower
 		m := middle()
+		m.Option = true
 		f.Advance(dt, m, Defaults())
 		for range 3 {
 			m.Buttons = Primary
@@ -300,6 +302,7 @@ func TestPerformance(t *testing.T) {
 	var r Renderer
 	s := Defaults()
 	m := middle()
+	m.Option = true
 	f.Advance(dt, m, s)
 	click := func(n int) (sc Scene) {
 		for range n {

@@ -69,6 +69,7 @@ func TestMoves(t *testing.T) {
 			last = mv
 			return sc
 		}
+		m.Option = true
 		click := func(n int) {
 			for range n {
 				m.Buttons = Primary

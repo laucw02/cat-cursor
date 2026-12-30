@@ -236,6 +236,7 @@ func (w *xOverlay) sample() (cat.Sample, bool, error) {
 	if p.Mask&x.ButtonMask2 != 0 {
 		m.Buttons |= cat.Middle
 	}
+	m.Option = p.Mask&x.ModMask1 != 0 // Alt
 	inside, e := w.panel.update(w, m)
 	return m, p.SameScreen && !inside, e
 }

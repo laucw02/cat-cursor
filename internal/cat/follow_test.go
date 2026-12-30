@@ -236,6 +236,7 @@ func TestDoubleClickHops(t *testing.T) {
 func TestTripleClickDances(t *testing.T) {
 	var f Follower
 	s, m := Defaults(), middle()
+	m.Option = true
 	f.Advance(dt, m, s)
 	var sc Scene
 	for i := 0; i < 3*12; i++ {
@@ -255,5 +256,48 @@ func TestTripleClickDances(t *testing.T) {
 	m.Pointer.X += 40
 	if sc = f.Advance(dt, m, s); !moving(sc.Pose.Action) {
 		t.Fatal("dance continues while following")
+	}
+}
+
+// The dance needs Option held on each of the three clicks.
+func TestDanceNeedsOption(t *testing.T) {
+	for _, c := range []struct {
+		option [3]bool
+		dances bool
+	}{
+		{[3]bool{true, true, true}, true},
+		{[3]bool{false, false, false}, false},
+		{[3]bool{false, true, true}, false},
+		{[3]bool{true, false, true}, false},
+		{[3]bool{true, true, false}, false},
+	} {
+		var f Follower
+		s, m := Defaults(), middle()
+		f.Advance(dt, m, s)
+		var sc Scene
+		for _, option := range c.option {
+			m.Option, m.Buttons = option, Primary
+			sc = f.Advance(dt, m, s)
+			m.Buttons = 0
+			sc = f.Advance(dt, m, s)
+		}
+		if got := sc.Pose.Action == Dance; got != c.dances || (sc.Song != 0) != c.dances {
+			t.Errorf("Option %v: danced %v, song %d", c.option, got, sc.Song)
+		}
+		if !c.dances && sc.Pose.Action != Jump {
+			t.Errorf("Option %v: the third click gave %d, want the jump to carry on", c.option, sc.Pose.Action)
+		}
+		// A run that failed does not count against the next one.
+		f.tapped, f.elapsed, f.duration = 1, 0, 0
+		m.Option = true
+		for range 3 {
+			m.Buttons = Primary
+			f.Advance(dt, m, s)
+			m.Buttons = 0
+			sc = f.Advance(dt, m, s)
+		}
+		if sc.Pose.Action != Dance {
+			t.Errorf("Option %v: a fresh Option triple click gave %d", c.option, sc.Pose.Action)
+		}
 	}
 }
