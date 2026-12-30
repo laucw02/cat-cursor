@@ -52,7 +52,6 @@ type Scene struct {
 	Pose   Pose
 	Origin image.Point
 	Height int
-	Free   bool // may pass the edge of the screen, so as to stay round the pointer
 	// Song counts the dances started by Option and three clicks, and is zero except while
 	// one is on. Music belongs to these dances alone.
 	Song int
@@ -60,9 +59,6 @@ type Scene struct {
 
 // Position is the top left of the frame of a scene on the desktop.
 func (s Scene) Position(f Frame, screen image.Rectangle) image.Point {
-	if s.Free {
-		screen = image.Rectangle{}
-	}
 	return f.Place(s.Origin, screen)
 }
 
@@ -95,7 +91,7 @@ type Follower struct {
 	performing                      bool    // the whole clip was on at the last step
 	slow                            float64 // how much longer this companion dances
 	roll                            roller
-	circle                          orbit
+	spin                            spinner
 	songs                           int  // dances started by three clicks
 	singing                         bool // and one of them is on
 	move, from                      Motion
@@ -286,32 +282,39 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	if f.gesture == Wake && f.speed > 220*scale {
 		f.duration = 0
 	}
-	// Scrolling rolls it along. A click, a drag or reduced motion stops that.
-	// A clip circles the pointer instead, which a click does not stop.
-	circles := sp != nil
+	// Scrolling rolls a drawing and turns a clip. A drag or reduced motion
+	// stops that, and so does a click on a drawing.
 	if held {
-		f.circle.stop() // it goes back to its place as it dances
+		f.spin.stop() // it comes round to the front as it dances
 	}
 	switch {
 	case s.Still:
-		f.roll, f.circle = roller{}, orbit{}
-	case circles:
+		f.roll, f.spin = roller{}, spinner{}
+	case sp != nil:
 		f.roll = roller{}
 		if f.drag {
-			f.circle.stop()
-		} else {
-			f.circle.advance(dt, m.Scroll)
+			f.spin.stop()
 		}
+		if f.drag || held {
+			m.Scroll = 0
+		}
+		f.spin.advance(dt, m.Scroll)
 	case down != 0 || f.drag:
-		f.roll, f.circle = roller{}, orbit{}
+		f.roll, f.spin = roller{}, spinner{}
 	default:
-		f.circle = orbit{}
+		f.spin = spinner{}
 		f.roll.advance(dt, m.Scroll)
 	}
 	if !s.Still && m.Scroll != 0 {
-		f.idle, f.rest = 0, firstRest
+		if sp == nil {
+			f.idle = 0
+		} else {
+			// Awake, but it stays where it is.
+			f.idle = math.Min(f.idle, settled)
+		}
+		f.rest = firstRest
 	}
-	if f.roll.rolling() || f.circle.turning() {
+	if f.roll.rolling() || f.spin.turning() && !held {
 		f.duration = 0
 	}
 
@@ -386,7 +389,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		action = Dance
 	case f.drag:
 		action, cycles = Grab, clamp(f.speed/(125*k), .36, 3.5)
-	case f.roll.rolling() || f.circle.turning():
+	case f.roll.rolling() || f.spin.turning():
 		action = Roll
 	case gesturing:
 		action = f.gesture
@@ -406,7 +409,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	of := Idle
 	switch {
 	case held: // the clip is the whole of it
-	case action == Roll && !circles:
+	case action == Roll && sp == nil:
 		target, of = f.roll.motion(), action
 	case action == Dance && sp != nil: // the drawings dance by themselves
 		target, of = swayDance(f.elapsed/f.duration), action
@@ -426,6 +429,9 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 	if held || s.Still {
 		f.move, f.from = Motion{}, Motion{}
 	}
+	// A turn has its own easing, and is shown exactly.
+	turn := f.spin.motion()
+	f.move.Flip, f.move.Spin = turn.Flip, turn.Spin
 	song := 0
 	if f.singing && action == Dance {
 		song = f.songs
@@ -454,8 +460,8 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 			shown = Idle
 		}
 		pose := Pose{Action: shown, Phase: sp.phase(i), Coat: s.Coat, Move: f.move}
-		origin, free := f.place(dt, sp, m, height, float64(s.Gap)*scale)
-		return Scene{pose, origin, height, free, song}
+		origin := sp.origin(f.x, f.y, f.heading, m.Screen, height, float64(s.Gap)*scale)
+		return Scene{pose, origin, height, song}
 	}
 	f.phase = math.Mod(f.phase+dt*cycles, 1)
 	phase := f.phase
@@ -493,7 +499,7 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		reach += k * math.Pow(-sn, 3) * (55 + build.Above)
 	}
 	origin := image.Pt(int(math.Round(f.x-cs*reach)), int(math.Round(f.y-sn*reach*Pitch+vertical)))
-	return Scene{pose, origin, height, false, song}
+	return Scene{pose, origin, height, song}
 }
 
 func moving(a Action) bool { return a == Run || a == Walk || a == Grab }

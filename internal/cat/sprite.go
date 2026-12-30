@@ -13,6 +13,7 @@ import (
 	"slices"
 
 	"golang.org/x/image/draw"
+	"golang.org/x/image/math/f64"
 )
 
 // The happy cat can be shown with transparent pictures the user supplies, in
@@ -43,6 +44,7 @@ type Sprite struct {
 	height float64         // median height of the cat in source pixels
 	box    image.Rectangle // every frame, from the ground
 	near   image.Rectangle // the frames of the bounce: what it is placed by
+	reach  float64         // the furthest any of it is from the middle of the body
 	loop   loop            // the bounce
 	rate   float64         // frames of it per second
 	after  int             // where the bounce takes over from the whole clip
@@ -192,6 +194,9 @@ func LoadSprite(dir string) (*Sprite, error) {
 	// Room for the hop of a click.
 	s.near.Min.Y -= int(math.Ceil(hopJump / spriteHeight * s.height))
 	s.box = s.box.Union(s.near)
+	for _, f := range s.frames {
+		s.reach = math.Max(s.reach, farthest(f, -s.height/2))
+	}
 	// After the whole clip, take up the bounce where it looks most alike.
 	last, best := s.frames[len(s.frames)-1], math.MaxInt
 	for i := range mark.Frames {
@@ -200,6 +205,19 @@ func LoadSprite(dir string) (*Sprite, error) {
 		}
 	}
 	return s, nil
+}
+
+// farthest is how far a picture reaches from the point (0, y) above the ground.
+func farthest(f spriteImage, y float64) (far float64) {
+	b := f.img.Rect
+	for j := b.Min.Y; j < b.Max.Y; j++ {
+		for i := b.Min.X; i < b.Max.X; i++ {
+			if f.img.Pix[f.img.PixOffset(i, j)+3] != 0 {
+				far = math.Max(far, math.Hypot(float64(f.at.X+i)+.5, float64(f.at.Y+j)+.5-y))
+			}
+		}
+	}
+	return far
 }
 
 // differ is how far apart two pictures look, standing on the same ground.
@@ -225,6 +243,7 @@ type spriteCache struct {
 	frames []spriteImage
 	out    Frame
 	last   int // the frame now in out
+	pivot  pivot
 }
 
 // use prepares the cache for a sprite at a size, and returns the size in use.
@@ -232,15 +251,18 @@ func (c *spriteCache) use(s *Sprite, height int) int {
 	height = min(max(height, 16), 384)
 	if c.of != s || c.height != height {
 		k := spriteHeight * float64(height) / s.height
-		// The margin is room to sway and for the notes of a dance.
-		side := int(math.Ceil(float64(max(s.box.Dx(), s.box.Dy()))*k*1.4)) + 4
-		mid := s.box.Min.Add(s.box.Max)
-		origin := image.Pt(side/2-int(math.Round(float64(mid.X)*k/2)), side/2-int(math.Round(float64(mid.Y)*k/2)))
+		// Room to sway, for the notes of a dance, and for a turn, which
+		// perspective makes larger by up to the eye over the eye less one.
+		reach := s.reach * k
+		side := max(int(math.Ceil(float64(max(s.box.Dx(), s.box.Dy()))*k*1.4))+4,
+			2*int(math.Ceil(reach*cardEye/(cardEye-1)))+6)
+		origin := image.Pt(side/2, side/2+int(math.Round(s.height*k/2)))
 		// The bounce alone says where the cat is, so that the screen edge
 		// holds it the same whether it bounces or dances.
 		ink := image.Rectangle{scalePoint(s.near.Min, k), scalePoint(s.near.Max, k)}.Add(origin)
 		*c = spriteCache{of: s, height: height, k: k, frames: make([]spriteImage, len(s.frames)), last: -1,
-			out: Frame{Image: image.NewRGBA(image.Rect(0, 0, side, side)), Origin: origin, Ink: ink}}
+			pivot: pivot{f64.Vec2{float64(origin.X), float64(origin.Y) - s.height*k/2}, reach},
+			out:   Frame{Image: image.NewRGBA(image.Rect(0, 0, side, side)), Origin: origin, Ink: ink}}
 	}
 	return height
 }

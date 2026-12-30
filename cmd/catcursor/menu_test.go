@@ -112,6 +112,23 @@ func TestScrollDistance(t *testing.T) {
 	}
 }
 
+// macOS signs a delta by the way the content goes, natural scrolling on or off:
+// the setting only decides which way the fingers have to move for that.
+func TestScrollFollowsThePage(t *testing.T) {
+	for _, natural := range []bool{true, false} {
+		for _, fingers := range []float64{-4, 4} { // towards the top of the trackpad, then the bottom
+			delta := -fingers // natural: fingers up is negative, and the content goes up
+			if !natural {
+				delta = fingers
+			}
+			contentUp := delta < 0
+			if got := scrollDistance(delta, true); (got > 0) != contentUp {
+				t.Errorf("natural %v fingers %v gave %v", natural, fingers, got)
+			}
+		}
+	}
+}
+
 func TestMusicTiming(t *testing.T) {
 	if got := (timing{}).performance(2); got != 2 {
 		t.Error("no sync file gave", got)

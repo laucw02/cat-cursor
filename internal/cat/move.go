@@ -14,9 +14,16 @@ type mover struct {
 	img *image.RGBA
 }
 
+// pivot is what a card turns about: the middle of a standing body on the
+// canvas, and how far from it any picture reaches.
+type pivot struct {
+	at    f64.Vec2
+	reach float64
+}
+
 // apply keeps the canvas, origin and ink of the frame, so that the window it is
 // painted in does not shift about while the companion moves inside it.
-func (mv *mover) apply(in Frame, m Motion, height int) Frame {
+func (mv *mover) apply(in Frame, m Motion, height int, p pivot) Frame {
 	if mv.img == nil || mv.img.Rect != in.Image.Rect {
 		mv.img = image.NewRGBA(in.Image.Rect)
 	}
@@ -47,8 +54,13 @@ func (mv *mover) apply(in Frame, m Motion, height int) Frame {
 			r[3]*a[0] + r[4]*a[3], r[3]*a[1] + r[4]*a[4], r[3]*a[2] + r[4]*a[5] + r[5],
 		}
 	}
-	// The rim and shadow of a drawing reach a little beyond its ink.
-	warp(mv.img, in.Image, a, in.Ink.Inset(-height/8))
+	if (m.Flip != 0 || m.Spin != 0) && p.reach > 0 {
+		at := f64.Vec2{a[0]*p.at[0] + a[1]*p.at[1] + a[2], a[3]*p.at[0] + a[4]*p.at[1] + a[5]}
+		newCard(m, at, p.reach).draw(mv.img, in.Image, a)
+	} else {
+		// The rim and shadow of a drawing reach a little beyond its ink.
+		warp(mv.img, in.Image, a, in.Ink.Inset(-height/8))
+	}
 
 	unit := h / UnitHeight
 	switch m.Effect {

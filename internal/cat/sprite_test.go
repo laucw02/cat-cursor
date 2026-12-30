@@ -196,7 +196,7 @@ func TestBounceRunsOn(t *testing.T) {
 	step(1)
 	m.Buttons = 0
 	step(30)
-	m.Scroll = 12 // circle
+	m.Scroll = 12 // spin
 	step(150)
 	m.Scroll = 0
 	step(150)

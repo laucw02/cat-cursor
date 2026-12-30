@@ -42,7 +42,11 @@ func (r *Renderer) Render(p Pose, height int) Frame {
 	if m == (Motion{}) {
 		return f
 	}
-	return r.mover.apply(f, m, min(max(height, 16), 384))
+	var about pivot
+	if spriteFor(p.Coat) != nil {
+		about = r.sprites.pivot
+	}
+	return r.mover.apply(f, m, min(max(height, 16), 384), about)
 }
 
 // still draws a pose without its Motion.

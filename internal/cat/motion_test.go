@@ -99,12 +99,13 @@ func TestMoves(t *testing.T) {
 		for range 30 {
 			step()
 		}
-		circles := Smooth(c.coat)
-		if sc := step(); sc.Pose.Action != Roll || (sc.Pose.Move.Roll == 0) != circles {
+		// A drawing rolls; a clip turns as a card.
+		card := Smooth(c.coat)
+		if sc := step(); sc.Pose.Action != Roll || (sc.Pose.Move.Roll == 0) != card || (sc.Pose.Move.Spin != 0) != card {
 			t.Fatalf("scrolling gave %+v", sc.Pose)
 		}
 		m.Scroll = 0
-		for range 120 {
+		for range 240 {
 			step()
 		}
 		if a := step().Pose.Action; a == Roll || last != (Motion{}) {

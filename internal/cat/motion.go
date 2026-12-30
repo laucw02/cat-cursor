@@ -6,8 +6,10 @@ import "math"
 // 3-D model later. The zero value stands still. Distances are fractions of the
 // companion height, turns are in whole revolutions.
 type Motion struct {
-	Roll        float64 // about the middle of the body, clockwise on screen
-	Curl        float64 // how far it has drawn in to roll, 0 to 1
+	Roll float64 // about the middle of the body, clockwise on screen
+	Curl float64 // how far it has drawn in to roll, 0 to 1
+	// Turns of the whole picture as a card: head over heels, or like a top.
+	Flip, Spin  float64
 	Tilt        float64 // radians about the feet, clockwise
 	Shift, Lift float64 // right and up
 	Squash      float64 // above zero is taller and thinner
