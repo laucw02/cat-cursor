@@ -118,6 +118,8 @@ The happy cat is drawn by default. It uses your own transparent PNG pictures ins
 go run ./cmd/sprite clip.mp4
 ```
 
+- **Both, with the clip to the front.** Add `loop.json` to `local/happy-cat`, as `{"start": 154, "frames": 23, "beats": 2}`: a stretch of frames that ends as it began and the number of bounces in it. Whenever the pose set would face you it then shows that stretch, at half the clip's speed, and keeps the stills for the sides and back. `cmd/sprite` empties the folder, so put the file back after cutting again. Pose pictures in `local/poses-matched`, adjusted to look like the clip, are used before `local/360/poses`.
+
 With clip frames present, Option and three clicks play the clip through once at its own speed, even over a pose set. On a Mac it can have music: put a file you may use at `local/music/dance.m4a` (`.mp3`, `.wav`, `.aac` or `.mp4` also work). If the sound does not begin where the frames do, `local/music/sync.json` places the clip in it: a moment `t` of the clip sounds `speed*t + offset` seconds into the file, as `{"offset": 1.5, "speed": 1}`. The **Music** menu item turns it off. It plays at a moderate volume through the current output, and no other move makes sound.
 
 Then build the Mac app with them inside:

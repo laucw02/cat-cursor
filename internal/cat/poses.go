@@ -124,7 +124,7 @@ func loadPoses(dir string) (*Sprite, error) {
 	}
 	for i, cut := range cuts {
 		at := inks[i].Min.Sub(ground)
-		s.frames = append(s.frames, spriteImage{cut, at})
+		s.frames = append(s.frames, spriteImage{img: cut, at: at})
 		s.box = s.box.Union(cut.Rect.Add(at))
 	}
 	s.height = float64(inks[restPose].Dy())
@@ -166,11 +166,18 @@ func (s *Sprite) picture(p Pose, height int) poseKey {
 		pose, l, stretch = bounce(u)
 		lift = l * unit
 	}
+	k := spriteHeight * float64(height) / s.height
+	var offset float64 // of the picture, up
+	if view == 0 && s.front.n > 0 {
+		var i int
+		i, offset, stretch = s.ahead(p, hop, stretch)
+		return poseKey{i, int(math.Round(offset * unit * k * 100)), int(math.Round(stretch * 1000))}
+	}
 	i := view*poses + pose
 	// The pictures of a jump are already off the ground.
 	own := float64(-(s.frames[i].at.Y + s.frames[i].img.Rect.Dy()))
-	k := spriteHeight * float64(height) / s.height
-	return poseKey{i, int(math.Round((lift - own) * k * 100)), int(math.Round(stretch * 1000))}
+	offset = lift - own
+	return poseKey{i, int(math.Round(offset * k * 100)), int(math.Round(stretch * 1000))}
 }
 
 // place is where a still lands on the canvas, moved and stretched about the

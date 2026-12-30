@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build "out/Cat Cursor.app" for this Mac. Happy cat pictures in local/360/poses
+# Build "out/Cat Cursor.app" for this Mac. Happy cat pictures in local/poses-matched or local/360/poses,
 # frames in local/happy-cat and music in local/music, if any, go inside it; they
 # are not part of the project and must not be shared.
 set -eu
@@ -11,9 +11,13 @@ mkdir -p "$app/MacOS" "$app/Resources"
 cp packaging/Info.plist "$app/"
 cp out/CatCursor.icns "$app/Resources/"
 go build -buildvcs=false -o "$app/MacOS/CatCursor" ./cmd/catcursor
-if [ -d local/360/poses ]; then
-	cp -R local/360/poses "$app/Resources/happy-cat-poses"
-fi
+# Pose pictures adjusted to match the clip come before the originals.
+for poses in local/poses-matched local/360/poses; do
+	if [ -d "$poses" ]; then
+		cp -R "$poses" "$app/Resources/happy-cat-poses"
+		break
+	fi
+done
 if [ -d local/happy-cat ]; then
 	cp -R local/happy-cat "$app/Resources/"
 fi

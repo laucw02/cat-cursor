@@ -361,7 +361,7 @@ func (w *macOverlay) stamp(s cat.Stamp, top image.Point) error {
 	p, ok := w.pictures[s.Image]
 	if !ok {
 		// A new size or set of pictures makes all new ones; drop the old.
-		if len(w.pictures) >= 64 {
+		if len(w.pictures) >= 128 {
 			w.forget()
 		}
 		if p.rep = bitmap(s.Image); p.rep == 0 {

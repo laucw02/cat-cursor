@@ -24,8 +24,9 @@ const (
 )
 
 type spriteImage struct {
-	img *image.RGBA
-	at  image.Point // top left, from the ground below the cat
+	img   *image.RGBA
+	at    image.Point // top left, from the ground below the cat
+	scale float64     // of these pixels to the set's; zero means one
 }
 
 type Sprite struct {
@@ -34,6 +35,8 @@ type Sprite struct {
 	box    image.Rectangle // every frame, from the ground
 	rest   int             // the frame for reduced motion and icons
 	views  bool            // a pose set rather than a clip
+	loop   loop            // the bounce within a clip, if it names one
+	front  front           // a clip's bounce, shown by a pose set to the viewer
 }
 
 // Smooth reports whether a companion moves between its pictures at the full
@@ -98,6 +101,10 @@ func LoadSprite(dir string) (*Sprite, error) {
 		return nil, errors.New("no frames in " + dir)
 	}
 	slices.Sort(paths)
+	mark, err := readLoop(dir, len(paths))
+	if err != nil {
+		return nil, err
+	}
 	var cuts []*image.RGBA // trimmed as they are read, to save memory
 	var inks []image.Rectangle
 	var bottoms, middles, heights []int
@@ -124,13 +131,13 @@ func LoadSprite(dir string) (*Sprite, error) {
 		middles = append(middles, (r.Min.X+r.Max.X)/2)
 		heights = append(heights, r.Dy())
 	}
-	s := &Sprite{}
+	s := &Sprite{loop: mark}
 	for i, cut := range cuts {
 		// Follow the ground and the middle over about a second. That removes
 		// the slow drift of a hand-held camera and keeps every bounce.
 		ground := image.Pt(trend(middles, i, 18, .5), trend(bottoms, i, 18, .85))
 		at := inks[i].Min.Sub(ground)
-		s.frames = append(s.frames, spriteImage{cut, at})
+		s.frames = append(s.frames, spriteImage{img: cut, at: at})
 		s.box = s.box.Union(cut.Rect.Add(at))
 		if heights[i] > heights[s.rest] {
 			s.rest = i
@@ -196,10 +203,14 @@ func (c *spriteCache) render(s *Sprite, p Pose, height int) Frame {
 func (c *spriteCache) scaled(i int) spriteImage {
 	if c.frames[i].img == nil {
 		src := c.of.frames[i]
-		size := scalePoint(src.img.Rect.Max, c.k)
+		k := c.k
+		if src.scale != 0 {
+			k *= src.scale
+		}
+		size := scalePoint(src.img.Rect.Max, k)
 		img := image.NewRGBA(image.Rect(0, 0, max(1, size.X)+2, max(1, size.Y)+2))
 		draw.CatmullRom.Scale(img, img.Rect.Inset(1), src.img, src.img.Rect, draw.Src, nil)
-		c.frames[i] = spriteImage{img, scalePoint(src.at, c.k).Sub(image.Pt(1, 1))}
+		c.frames[i] = spriteImage{img: img, at: scalePoint(src.at, k).Sub(image.Pt(1, 1))}
 	}
 	return c.frames[i]
 }

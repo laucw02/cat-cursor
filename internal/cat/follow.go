@@ -400,6 +400,9 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		target = f.roll.motion()
 	case action == Dance && spriteFor(s.Coat) != nil: // the drawings dance by themselves
 		target = swayDance(f.elapsed / f.duration)
+		if sp := spriteFor(s.Coat); sp.front.n > 0 {
+			target.Turn = 0 // the clip has no sides to spin through
+		}
 	}
 	of := Idle
 	if action == Roll || action == Dance {
@@ -425,7 +428,13 @@ func (f *Follower) Advance(dt float64, m Sample, s Settings) Scene {
 		pose := Pose{Action: Dance, Phase: (float64(sp.frameAt(f.elapsed)) + .5) / float64(len(sp.frames)), Coat: s.Coat, Perform: true}
 		gap := float64(s.Gap) * scale
 		f.circle = orbit{}
-		return Scene{Pose: pose, Origin: sp.origin(f.x, f.y, f.heading, m.Screen, height, gap), Height: height, Song: song}
+		// Where a clip's bounce stands among the poses, its dance starts on
+		// the same ground.
+		place := sp
+		if set := spriteFor(s.Coat); set != nil && set.front.n > 0 {
+			place = set
+		}
+		return Scene{Pose: pose, Origin: place.origin(f.x, f.y, f.heading, m.Screen, height, gap), Height: height, Song: song}
 	}
 	if sp := spriteFor(s.Coat); sp != nil && sp.views {
 		gap := float64(s.Gap) * scale
@@ -533,7 +542,12 @@ func (f *Follower) turnaround(dt, k float64, action Action, s Settings) Pose {
 	case Dance:
 		rate = 1.25
 	}
-	f.clip = math.Mod(f.clip+dt/beatTime*rate, 1)
+	// A clip's bounce holds more than one beat.
+	beats, ahead := 1., false
+	if sp := spriteFor(s.Coat); sp.front.n > 0 {
+		beats, ahead = sp.front.beats, true
+	}
+	f.clip = math.Mod(f.clip+dt/beatTime*rate, beats)
 	// Whole steps, so that a picture can be kept while nothing changes.
 	phase := math.Floor(f.clip*96) / 96
 	view := math.Round(f.view)
@@ -541,8 +555,14 @@ func (f *Follower) turnaround(dt, k float64, action Action, s Settings) Pose {
 	case Jump, Tap, Reach, Stretch, Groom:
 		phase = math.Floor(clamp(f.elapsed/f.duration, 0, 1)*48) / 48
 	case Look:
+		if ahead {
+			break // stays with the clip rather than glancing aside
+		}
 		view += math.Round(1.3 * math.Sin(tau*f.elapsed/f.duration))
 	case Chase, Tumble:
+		if ahead && action == Chase {
+			break
+		}
 		view += math.Round(views * smooth(f.elapsed/f.duration))
 	}
 	return Pose{Action: action, Phase: phase, Heading: math.Pi/2 + view*math.Pi/4, Coat: s.Coat, Move: f.move}

@@ -107,9 +107,11 @@ func loadSprite() {
 		}
 	}
 	cat.UsePerformance(clip)
-	dirs := append([]string{os.Getenv("CAT_CURSOR_SPRITE")}, places("happy-cat-poses", filepath.Join("local", "360", "poses"))...)
-	for _, dir := range dirs {
+	dirs := append([]string{os.Getenv("CAT_CURSOR_SPRITE")}, places("happy-cat-poses", filepath.Join("local", "poses-matched"))...)
+	for _, dir := range append(dirs, filepath.Join("local", "360", "poses")) {
 		if s := read(dir); s != nil {
+			// Facing the viewer, the clip's own bounce takes their place.
+			s.UseFront(clip)
 			cat.UseSprite(s)
 			return
 		}
